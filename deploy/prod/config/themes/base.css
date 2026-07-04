@@ -1,0 +1,220 @@
+/**
+ * OneAuth 主题基础变量
+ *
+ * 此文件定义所有可配置的 CSS 变量及其默认值
+ * 各主题文件通过覆盖这些变量来实现定制
+ *
+ * 使用方法：
+ * 1. 在你的主题 CSS 文件中 @import 此文件（可选）
+ * 2. 在 :root 中覆盖需要修改的变量
+ * 3. 添加主题特定的样式覆盖
+ */
+
+:root {
+  /* ============================================================
+   * 颜色变量 (Colors)
+   * ============================================================ */
+
+  /* 主色调 - 品牌主色，用于按钮、链接、强调元素 */
+  --theme-primary: #1677ff;
+  --theme-primary-hover: #4096ff;
+  --theme-primary-active: #0958d9;
+  --theme-primary-text: #ffffff;           /* 主色背景上的文字颜色 */
+
+  /* 文字颜色 */
+  --theme-text-primary: #000000;           /* 主要文字 */
+  --theme-text-secondary: #666666;         /* 次要文字 */
+  --theme-text-tertiary: #999999;          /* 辅助文字 */
+  --theme-text-disabled: #d9d9d9;          /* 禁用状态文字 */
+  --theme-text-placeholder: #bfbfbf;       /* 占位符文字 */
+
+  /* 边框颜色 */
+  --theme-border: #d9d9d9;                 /* 默认边框 */
+  --theme-border-light: #f0f0f0;           /* 浅色边框 */
+  --theme-border-dark: #bfbfbf;            /* 深色边框 */
+
+  /* 背景颜色 */
+  --theme-bg-primary: #ffffff;             /* 主要背景（卡片、输入框） */
+  --theme-bg-secondary: #fafafa;           /* 次要背景 */
+  --theme-bg-tertiary: #f5f5f5;            /* 页面背景 */
+  --theme-bg-hover: #f5f5f5;               /* 悬停背景 */
+
+  /* 状态颜色 */
+  --theme-success: #52c41a;
+  --theme-warning: #faad14;
+  --theme-error: #ff4d4f;
+  --theme-info: #1890ff;
+
+  /* ============================================================
+   * 尺寸变量 (Dimensions)
+   * ============================================================ */
+
+  /* 按钮尺寸 */
+  --theme-button-height: 40px;
+  --theme-button-height-sm: 32px;
+  --theme-button-height-lg: 48px;
+  --theme-button-radius: 6px;
+  --theme-button-padding: 0 16px;
+  --theme-button-font-size: 14px;
+  --theme-button-font-weight: 500;
+
+  /* 输入框尺寸 */
+  --theme-input-height: 40px;
+  --theme-input-height-sm: 32px;
+  --theme-input-height-lg: 48px;
+  --theme-input-radius: 6px;
+  --theme-input-padding: 0 12px;
+  --theme-input-border-width: 1px;
+  --theme-input-font-size: 14px;
+
+  /* 间距 */
+  --theme-spacing-xs: 8px;
+  --theme-spacing-sm: 12px;
+  --theme-spacing-md: 16px;
+  --theme-spacing-lg: 24px;
+  --theme-spacing-xl: 32px;
+  --theme-spacing-xxl: 48px;
+
+  /* ============================================================
+   * 布局变量 (Layout)
+   * ============================================================ */
+
+  --theme-content-width: 400px;            /* 内容区最大宽度 */
+  --theme-content-padding: 40px 24px;      /* 内容区内边距 */
+  --theme-card-padding: 24px;              /* 卡片内边距 */
+  --theme-card-radius: 8px;                /* 卡片圆角 */
+
+  /* 页面背景 */
+  --theme-layout-bg: #f5f5f5;
+  --theme-layout-bg-gradient: none;        /* 渐变背景，如: linear-gradient(...) */
+  --theme-layout-bg-image: none;           /* 背景图片，如: url(...) */
+
+  /* ============================================================
+   * 字体变量 (Typography)
+   * ============================================================ */
+
+  --theme-font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+
+  /* 标题 */
+  --theme-title-size: 24px;
+  --theme-title-weight: 600;
+  --theme-title-color: var(--theme-text-primary);
+  --theme-title-margin-bottom: 24px;
+
+  /* 副标题 */
+  --theme-subtitle-size: 14px;
+  --theme-subtitle-color: var(--theme-text-secondary);
+
+  /* 正文 */
+  --theme-body-size: 14px;
+  --theme-body-line-height: 1.5715;
+
+  /* 小字 */
+  --theme-small-size: 12px;
+
+  /* ============================================================
+   * 效果变量 (Effects)
+   * ============================================================ */
+
+  /* 阴影 */
+  --theme-shadow-sm: 0 2px 4px rgba(0, 0, 0, 0.08);
+  --theme-shadow-md: 0 4px 12px rgba(0, 0, 0, 0.12);
+  --theme-shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.16);
+
+  /* 过渡动画 */
+  --theme-transition-fast: all 0.15s ease;
+  --theme-transition-normal: all 0.2s ease;
+  --theme-transition-slow: all 0.3s ease;
+
+  /* 悬停效果 */
+  --theme-hover-transform: none;           /* 如: translateY(-2px) */
+  --theme-active-transform: none;
+
+  /* ============================================================
+   * 组件特定变量 (Component Specific)
+   * ============================================================ */
+
+  /* 输入框焦点 */
+  --theme-input-focus-border: var(--theme-primary);
+  --theme-input-focus-shadow: 0 0 0 2px rgba(22, 119, 255, 0.1);
+  --theme-input-bg: var(--theme-bg-primary);
+  --theme-input-bg-gradient: none;         /* 输入框渐变背景 */
+
+  /* 输入框错误状态 */
+  --theme-input-error-border: var(--theme-error);
+  --theme-input-error-shadow: 0 0 0 2px rgba(255, 77, 79, 0.1);
+  --theme-error-text-color: var(--theme-error);
+  --theme-error-text-size: 12px;
+
+  /* 社交登录按钮 */
+  --theme-social-btn-bg: rgba(0, 0, 0, 0.04);
+  --theme-social-btn-hover-bg: rgba(0, 0, 0, 0.08);
+  --theme-social-btn-radius: var(--theme-button-radius);
+
+  /* Tabs 标签页 */
+  --theme-tabs-active-color: var(--theme-primary);
+  --theme-tabs-indicator-color: var(--theme-primary);
+  --theme-tabs-indicator-height: 2px;
+
+  /* 链接 */
+  --theme-link-color: var(--theme-primary);
+  --theme-link-hover-color: var(--theme-primary-hover);
+
+  /* 分割线 */
+  --theme-divider-color: var(--theme-border-light);
+  --theme-divider-text-color: var(--theme-text-tertiary);
+}
+
+/* ============================================================
+ * Shared themed layouts
+ * ============================================================ */
+
+.app-layout {
+  min-height: 100vh;
+  background-color: var(--theme-layout-bg);
+  background-image: var(--theme-layout-bg-gradient);
+  background-repeat: no-repeat;
+  background-size: cover;
+  color: var(--theme-text-primary);
+  font-family: var(--theme-font-family);
+}
+
+.auth-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: var(--theme-text-secondary);
+  min-height: 200px;
+}
+
+.auth-loading-text {
+  font-size: var(--theme-body-size);
+}
+
+/* ============================================================
+ * 全局组件样式覆盖
+ * ============================================================ */
+
+/* Ant Design Form 错误状态样式 */
+.ant-form-item-has-error .ant-input,
+.ant-form-item-has-error .ant-input-affix-wrapper,
+.ant-form-item-has-error .ant-input-password {
+  border-color: var(--theme-input-error-border) !important;
+}
+
+.ant-form-item-has-error .ant-input:focus,
+.ant-form-item-has-error .ant-input-affix-wrapper:focus,
+.ant-form-item-has-error .ant-input-affix-wrapper-focused,
+.ant-form-item-has-error .ant-input-password:focus {
+  border-color: var(--theme-input-error-border) !important;
+  box-shadow: var(--theme-input-error-shadow) !important;
+}
+
+/* 错误提示文字 */
+.ant-form-item-explain-error {
+  color: var(--theme-error-text-color) !important;
+  font-size: var(--theme-error-text-size) !important;
+  margin-top: 4px;
+}

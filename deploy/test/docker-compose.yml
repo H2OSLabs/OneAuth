@@ -1,0 +1,270 @@
+# OneAuth 测试环境
+# 用途: 集成测试和 QA 验证
+# 特点: 接近生产配置，有资源限制和健康检查
+
+services:
+  # PostgreSQL 数据库
+  postgres:
+    image: ${POSTGRES_IMAGE:-registry.synnovator.com/postgres:17-alpine}
+    container_name: oneauth-test-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      # 默认数据库（PostgreSQL 会自动创建，但我们用脚本创建所有数据库）
+      POSTGRES_DB: ${POSTGRES_DB_KRATOS:-kratos}
+      # 初始化时创建多个数据库
+      POSTGRES_MULTIPLE_DATABASES: ${POSTGRES_DB_KRATOS:-kratos},${POSTGRES_DB_HYDRA:-hydra},${POSTGRES_DB_ONEAUTH:-oneauth}
+    ports:
+      - "127.0.0.1:5532:5432"  # 仅本地访问，不开放到外网（安全考虑）
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./scripts/init-databases.sh:/docker-entrypoint-initdb.d/init-databases.sh:ro
+    networks:
+      - oneauth-net
+    deploy:
+      resources:
+        limits:
+          cpus: '1'
+          memory: 1G
+        reservations:
+          memory: 512M
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  # Ory Kratos - 身份认证
+  kratos-migrate:
+    image: ${KRATOS_IMAGE:-registry.synnovator.com/oryd/kratos:v25.4.0}
+    container_name: oneauth-test-kratos-migrate
+    restart: on-failure
+    environment:
+      DSN: postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB_KRATOS:-kratos}?sslmode=disable
+    volumes:
+      - ./config/kratos:/etc/config/kratos:ro
+    command: migrate sql -e --yes --config /etc/config/kratos/kratos.yml
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - oneauth-net
+
+  kratos:
+    image: ${KRATOS_IMAGE:-registry.synnovator.com/oryd/kratos:v25.4.0}
+    container_name: oneauth-test-kratos
+    restart: unless-stopped
+    ports:
+      - "0.0.0.0:4433:4433"  # Public API - 开放到外网供研发人员本地访问
+      - "0.0.0.0:4434:4434"  # Admin API - 开放到外网供测试使用
+    environment:
+      # 数据库连接（容器内部，使用容器名）
+      DSN: postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB_KRATOS:-kratos}?sslmode=disable
+
+      # 日志配置
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+
+      # Kratos secrets (Kratos env override: SECRETS_<KEY>_<INDEX>)
+      SECRETS_COOKIE_0: ${KRATOS_SECRET_COOKIE:-test-cookie-secret-change-me-32ch}
+      SECRETS_CIPHER_0: ${KRATOS_SECRET_CIPHER:-test-cipher-secret-change-me-32c}
+      # OIDC providers (Kratos env override: SELFSERVICE_METHODS_OIDC_CONFIG_PROVIDERS_<INDEX>_<KEY>)
+      SELFSERVICE_METHODS_OIDC_CONFIG_PROVIDERS_0_CLIENT_ID: ${OIDC_GOOGLE_CLIENT_ID:-}
+      SELFSERVICE_METHODS_OIDC_CONFIG_PROVIDERS_0_CLIENT_SECRET: ${OIDC_GOOGLE_CLIENT_SECRET:-}
+      SELFSERVICE_METHODS_OIDC_CONFIG_PROVIDERS_1_CLIENT_ID: ${OIDC_GITHUB_CLIENT_ID:-}
+      SELFSERVICE_METHODS_OIDC_CONFIG_PROVIDERS_1_CLIENT_SECRET: ${OIDC_GITHUB_CLIENT_SECRET:-}
+      # Courier (Kratos env override: COURIER_SMTP_<KEY>)
+      COURIER_SMTP_CONNECTION_URI: ${COURIER_SMTP_CONNECTION_URI:-smtps://placeholder:placeholder@placeholder:587/}
+      COURIER_SMTP_FROM_ADDRESS: ${COURIER_SMTP_FROM_ADDRESS:-developer@h2oslabs.com}
+      COURIER_SMTP_FROM_NAME: ${COURIER_SMTP_FROM_NAME:-H2OS Labs}
+      COURIER_CHANNELS_0_REQUEST_CONFIG_HEADERS_AUTHORIZATION: ${KRATOS_COURIER_API_KEY:-internal-kratos-courier-key}
+    volumes:
+      - ./config/kratos:/etc/config/kratos:ro
+    command: serve all --config /etc/config/kratos/kratos.yml --watch-courier
+    depends_on:
+      - kratos-migrate
+    networks:
+      - oneauth-net
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
+        reservations:
+          memory: 256M
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:4433/health/ready || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  # Ory Hydra - OAuth2 Server
+  hydra-migrate:
+    image: ${HYDRA_IMAGE:-registry.synnovator.com/oryd/hydra:v25.4.0}
+    container_name: oneauth-test-hydra-migrate
+    restart: on-failure
+    environment:
+      DSN: postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB_HYDRA:-hydra}?sslmode=disable
+    volumes:
+      - ./config/hydra:/etc/config/hydra:ro
+    command: migrate sql -e --yes --config /etc/config/hydra/hydra.yml
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - oneauth-net
+
+  hydra:
+    image: ${HYDRA_IMAGE:-registry.synnovator.com/oryd/hydra:v25.4.0}
+    container_name: oneauth-test-hydra
+    restart: unless-stopped
+    ports:
+      - "0.0.0.0:4444:4444"  # Public API - 开放到外网供研发人员本地访问
+      - "0.0.0.0:4445:4445"  # Admin API - 开放到外网供测试使用
+    environment:
+      # 数据库连接（容器内部，使用容器名）
+      DSN: postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB_HYDRA:-hydra}?sslmode=disable
+
+      # 日志配置
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+
+      # Hydra secrets (Hydra env override: SECRETS_<KEY>_<INDEX>)
+      SECRETS_SYSTEM_0: ${HYDRA_SECRET_SYSTEM:-test-hydra-system-secret-change32}
+      SECRETS_COOKIE_0: ${HYDRA_SECRET_COOKIE:-test-hydra-cookie-secret-change32}
+    volumes:
+      - ./config/hydra:/etc/config/hydra:ro
+    command: serve all --config /etc/config/hydra/hydra.yml
+    depends_on:
+      - hydra-migrate
+    networks:
+      - oneauth-net
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
+        reservations:
+          memory: 256M
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:4444/health/ready || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  # OneAuth 服务
+  oneauth:
+    image: ${ONEAUTH_IMAGE:-registry.synnovator.com/one-auth:test}
+    container_name: oneauth-test
+    restart: unless-stopped
+    ports:
+      - "0.0.0.0:8080:8080"  # API - 开放到外网供研发人员本地访问
+      - "0.0.0.0:8081:80"    # Web UI - 开放到外网供研发人员本地访问
+    volumes:
+      - ./config:/app/config:ro
+      # OIDC dynamic provider renderer 需要可写的 kratos config 目录
+      - ./config/kratos:/etc/config/kratos
+    environment:
+      # 服务端口
+      API_ADDR: ":8080"
+      WEB_ADDR: ":80"
+
+      # 数据库连接（如果 OneAuth 需要直接访问数据库）
+      DATABASE_URL: postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB_ONEAUTH:-oneauth}?sslmode=disable
+
+      # OIDC dynamic provider 加密密钥（必须配置才能启用 admin UI 管理第三方登录）
+      # 生成: openssl rand -base64 32
+      # ⚠️ 一旦设置不能更改，否则 DB 里已加密的 client_secret 无法解密
+      ONEAUTH_PROVIDER_KEK: ${ONEAUTH_PROVIDER_KEK:-}
+
+      # OIDC dynamic provider renderer 模板/输出路径(容器内视角)
+      ONEAUTH_KRATOS_TEMPLATE_PATH: /etc/config/kratos/kratos.yml.tmpl
+      ONEAUTH_KRATOS_CONFIG_PATH: /etc/config/kratos/kratos.yml
+
+      # Kratos 配置（容器内部通信，使用容器名）
+      KRATOS_PUBLIC_URL: http://kratos:4433
+      KRATOS_ADMIN_URL: http://kratos:4434
+      KRATOS_COURIER_API_KEY: ${KRATOS_COURIER_API_KEY:-internal-kratos-courier-key-please-change}
+
+      # Hydra 配置（容器内部通信，使用容器名）
+      HYDRA_PUBLIC_URL: http://hydra:4444
+      HYDRA_ADMIN_URL: http://hydra:4445
+      HYDRA_ADMIN_TOKEN: ${HYDRA_ADMIN_TOKEN:-}
+      HYDRA_ADMIN_CLIENT_ID: ${HYDRA_ADMIN_CLIENT_ID:-oneauth-admin}
+      HYDRA_ADMIN_CLIENT_SECRET: ${HYDRA_ADMIN_CLIENT_SECRET:-please-change-in-production}
+      HYDRA_ADMIN_SCOPE: ${HYDRA_ADMIN_SCOPE:-hydra.admin}
+
+      # WeChat 网站登录配置（需在 .env 中配置）
+      WECHAT_APP_ID: ${WECHAT_APP_ID}
+      WECHAT_APP_SECRET: ${WECHAT_APP_SECRET}
+      WECHAT_REDIRECT_URL: ${WECHAT_REDIRECT_URL:-https://one-auth.agentour.cloud/wechat/callback}
+
+      # WeChat 小程序配置（需在 .env 中配置）
+      WECHAT_MINI_APP_ID: ${WECHAT_MINI_APP_ID}
+      WECHAT_MINI_APP_SECRET: ${WECHAT_MINI_APP_SECRET}
+
+      # Native OAuth 代理配置
+      NATIVE_OAUTH_CLIENT_ID: ${NATIVE_OAUTH_CLIENT_ID:-oneauth-wechat-mini}
+      NATIVE_OAUTH_REDIRECT_URI: ${NATIVE_OAUTH_REDIRECT_URI:-https://one-auth.agentour.cloud/oauth/native/callback}
+      NATIVE_OAUTH_SCOPE: ${NATIVE_OAUTH_SCOPE:-openid profile offline}
+      NATIVE_OAUTH_REMEMBER_FOR: ${NATIVE_OAUTH_REMEMBER_FOR:-3600}
+      NATIVE_OAUTH_HYDRA_URL: ${NATIVE_OAUTH_HYDRA_URL:-https://one-auth.agentour.cloud}
+
+      # Token Introspection
+      TOKEN_INTROSPECTION_ENABLED: ${TOKEN_INTROSPECTION_ENABLED:-true}
+
+      # Web 服务器反向代理配置
+      API_PROXY_URL: ${API_PROXY_URL:-http://localhost:8080}
+      KRATOS_PROXY_URL: ${KRATOS_PROXY_URL:-http://kratos:4433}
+
+      # 阿里云短信配置（必需，需在 .env 中配置）
+      SMS_PROVIDER: ${SMS_PROVIDER:-aliyun}
+      SMS_ACCESS_KEY_ID: ${SMS_ACCESS_KEY_ID}
+      SMS_ACCESS_KEY_SECRET: ${SMS_ACCESS_KEY_SECRET}
+      SMS_SIGN_NAME: ${SMS_SIGN_NAME}
+      SMS_TEMPLATE_CODE: ${SMS_TEMPLATE_CODE}
+      SMS_CODE_LENGTH: ${SMS_CODE_LENGTH:-6}
+      SMS_CODE_EXPIRATION: ${SMS_CODE_EXPIRATION:-300}
+      SMS_RATE_LIMIT_PER_HOUR: ${SMS_RATE_LIMIT_PER_HOUR:-10}
+      ALIYUN_SMS_ENDPOINT: ${ALIYUN_SMS_ENDPOINT:-dysmsapi.aliyuncs.com}
+
+      # 外部访问 URL（用于生成用户可访问的链接）
+      PUBLIC_URL: https://one-auth.agentour.cloud
+
+      # 日志配置
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+
+      # 环境标识
+      ENV: test
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kratos:
+        condition: service_healthy
+      hydra:
+        condition: service_healthy
+    networks:
+      - oneauth-net
+    deploy:
+      resources:
+        limits:
+          cpus: '1'
+          memory: 512M
+        reservations:
+          memory: 256M
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:8080/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+networks:
+  oneauth-net:
+    driver: bridge
+
+volumes:
+  postgres_data:
+    driver: local

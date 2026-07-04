@@ -1,0 +1,382 @@
+/**
+ * Synnovator 主题
+ *
+ * 荧光绿弹窗风格 - 适配 Figma 设计
+ * 适用于: synnovator-web, synnovator-app
+ *
+ * 设计特点:
+ * - 荧光绿主色调 (#BBFD3B)
+ * - 胶囊形输入框和按钮
+ * - 渐变背景
+ * - 弹窗模式优化
+ *
+ * 维护者: 前端团队
+ * 最后更新: 2024-01-14
+ */
+
+@font-face {
+  font-family: 'OPPOSans';
+  src: url('./fonts/OPPOSans-H.ttf') format('truetype');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  /* ==================== 颜色覆盖 ==================== */
+
+  /* 主色调 - 荧光绿 */
+  --theme-primary: #BBFD3B;
+  --theme-primary-hover: #a8e635;
+  --theme-primary-active: #96d530;
+  --theme-primary-text: #00000E;           /* 深色文字，因为背景是亮色 */
+
+  /* 文字颜色 - 漆黑系 */
+  --theme-text-primary: #00000E;
+  --theme-text-secondary: #333333;
+  --theme-text-tertiary: #8E8E8E;
+
+  /* 边框 - 漆黑 */
+  --theme-border: #00000E;
+  --theme-border-light: #E8E8E8;
+
+  /* ==================== 尺寸覆盖 ==================== */
+
+  /* 按钮 - 大尺寸圆角 */
+  --theme-button-height: 48px;
+  --theme-button-radius: 24px;
+  --theme-button-padding: 0 32px;
+  --theme-button-font-size: 16px;
+  --theme-button-font-weight: 600;
+
+  /* 输入框 - 胶囊形 */
+  --theme-input-height: 48px;
+  --theme-input-radius: 148px;             /* 胶囊形超大圆角 */
+  --theme-input-padding: 0 24px;
+  --theme-input-border-width: 2px;
+  --theme-input-font-size: 16px;
+
+  /* ==================== 布局覆盖 ==================== */
+
+  --theme-content-width: 486px;
+  --theme-content-padding: 40px 0;
+  --theme-card-padding: 0;                 /* 无卡片边距 */
+  --theme-card-radius: 0;
+
+  /* 渐变背景 */
+  --theme-layout-bg: transparent;
+  --theme-layout-bg-gradient: linear-gradient(180deg, rgba(216, 255, 254, 1) 0%, rgba(255, 255, 255, 1) 40%);
+
+  /* ==================== 字体覆盖 ==================== */
+
+  --theme-font-family: 'OPPOSans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+
+  --theme-title-size: 32px;
+  --theme-title-weight: 700;
+  --theme-title-margin-bottom: 32px;
+
+  --theme-body-size: 16px;
+
+  /* ==================== 效果覆盖 ==================== */
+
+  --theme-hover-transform: translateY(-2px);
+  --theme-shadow-md: 0 4px 12px rgba(187, 253, 59, 0.3);
+
+  /* ==================== 组件特定覆盖 ==================== */
+
+  /* 输入框 - 渐变背景 */
+  --theme-input-bg: #ffffff;
+  --theme-input-bg-gradient: linear-gradient(180deg, #f0f6ff 0%, #ffffff 100%);
+  --theme-input-focus-border: #4C78FF;
+  --theme-input-focus-shadow: 0 0 0 3px rgba(76, 120, 255, 0.1);
+
+  /* 社交登录 - 蓝色半透明 */
+  --theme-social-btn-bg: rgba(76, 120, 255, 0.15);
+  --theme-social-btn-hover-bg: rgba(76, 120, 255, 0.25);
+  --theme-social-btn-radius: 148px;
+
+  /* Tabs - 橙色指示器 */
+  --theme-tabs-active-color: #FF8800;
+  --theme-tabs-indicator-color: #FF8800;
+  --theme-tabs-indicator-height: 3px;
+
+  /* 输入框错误状态 - 橙色风格 */
+  --theme-input-error-border: #FF8800;
+  --theme-input-error-shadow: 0 0 0 3px rgba(255, 136, 0, 0.15);
+  --theme-error-text-color: #FF8800;
+}
+
+/* ==================== 页面布局 ==================== */
+.auth-layout {
+  background: var(--theme-layout-bg-gradient);
+  min-height: 100vh;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--theme-font-family);
+  overflow: hidden;
+}
+
+.auth-content {
+  width: 100%;
+  max-width: var(--theme-content-width);
+  padding: var(--theme-content-padding);
+}
+
+/* 适配小屏幕 */
+@media (max-width: 900px) {
+  .auth-content {
+    padding: 40px 20px;
+  }
+}
+
+/* ==================== 移除卡片样式 ==================== */
+.auth-layout .ant-card {
+  background: transparent !important;
+  box-shadow: none !important;
+  border: none !important;
+}
+
+.auth-layout .ant-card-body {
+  padding: 0 !important;
+}
+
+/* ==================== 标题 ==================== */
+.auth-title,
+.auth-layout h1 {
+  font-size: var(--theme-title-size) !important;
+  font-weight: var(--theme-title-weight) !important;
+  color: var(--theme-text-primary) !important;
+  text-align: center;
+  margin-bottom: var(--theme-title-margin-bottom) !important;
+}
+
+.auth-subtitle {
+  display: none;                           /* Figma 设计无副标题 */
+}
+
+/* ==================== 输入框 ==================== */
+.auth-layout .ant-input,
+.auth-layout .ant-input-password,
+.auth-layout .ant-input-affix-wrapper {
+  height: var(--theme-input-height) !important;
+  border: var(--theme-input-border-width) solid var(--theme-border) !important;
+  border-radius: var(--theme-input-radius) !important;
+  font-size: var(--theme-input-font-size) !important;
+  color: var(--theme-text-primary) !important;
+  padding: var(--theme-input-padding) !important;
+  /* 渐变背景 */
+  background: var(--theme-input-bg-gradient) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8) !important;
+  transition: var(--theme-transition-normal) !important;
+}
+
+.auth-layout .ant-input-affix-wrapper {
+  display: flex;
+  align-items: center;
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+}
+
+.auth-layout .ant-input-affix-wrapper > input.ant-input {
+  height: 100% !important;
+  border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+}
+
+.auth-layout .ant-input:focus,
+.auth-layout .ant-input-password:focus,
+.auth-layout .ant-input-affix-wrapper:focus,
+.auth-layout .ant-input-affix-wrapper-focused {
+  border-color: var(--theme-input-focus-border) !important;
+  box-shadow: var(--theme-input-focus-shadow) !important;
+}
+
+/* ==================== 主按钮 ==================== */
+.auth-layout .ant-btn-primary {
+  height: var(--theme-button-height) !important;
+  border-radius: var(--theme-button-radius) !important;
+  font-size: var(--theme-button-font-size) !important;
+  font-weight: var(--theme-button-font-weight) !important;
+  background: var(--theme-primary) !important;
+  border: none !important;
+  color: var(--theme-primary-text) !important;
+  box-shadow: none !important;
+  width: 100%;
+  transition: var(--theme-transition-normal) !important;
+}
+
+.auth-layout .ant-btn-primary:hover {
+  background: var(--theme-primary-hover) !important;
+  transform: var(--theme-hover-transform);
+  box-shadow: var(--theme-shadow-md) !important;
+}
+
+.auth-layout .ant-btn-primary:active {
+  background: var(--theme-primary-active) !important;
+  transform: var(--theme-active-transform);
+}
+
+/* ==================== 默认按钮（验证码等） ==================== */
+.auth-layout .ant-btn-default {
+  height: var(--theme-button-height) !important;
+  border-radius: var(--theme-button-radius) !important;
+  background: transparent !important;
+  color: var(--theme-text-primary) !important;
+  border: 2px solid var(--theme-border) !important;
+  font-weight: 500 !important;
+  transition: var(--theme-transition-normal) !important;
+}
+
+.auth-layout .ant-btn-default:hover {
+  border-color: #4C78FF !important;
+  color: #4C78FF !important;
+}
+
+/* ==================== 社交登录按钮 ==================== */
+.auth-layout .social-login-container {
+  margin-top: 60px;
+}
+
+.auth-layout .social-login .ant-btn,
+.auth-layout .social-login .ant-btn-default {
+  border-radius: var(--theme-social-btn-radius) !important;
+  background: var(--theme-social-btn-bg) !important;
+  border: none !important;
+  color: #333333 !important;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: var(--theme-button-height) !important;
+  font-size: var(--theme-button-font-size) !important;
+}
+
+.auth-layout .social-login .ant-btn:hover,
+.auth-layout .social-login .ant-btn-default:hover {
+  background: var(--theme-social-btn-hover-bg) !important;
+  color: #000000 !important;
+  transform: translateY(-2px);
+  border: none !important;
+}
+
+/* ==================== Tabs ==================== */
+.auth-layout .ant-tabs-nav {
+  margin-bottom: var(--theme-spacing-xl) !important;
+}
+
+.auth-layout .ant-tabs-nav::before {
+  border-bottom: 2px solid var(--theme-border-light) !important;
+}
+
+.auth-layout .ant-tabs-tab {
+  font-size: 18px;
+  font-weight: 500;
+  color: var(--theme-text-secondary);
+  padding: 12px 0 !important;
+  margin: 0 32px !important;
+}
+
+.auth-layout .ant-tabs-tab-active .ant-tabs-tab-btn {
+  color: var(--theme-tabs-active-color) !important;
+}
+
+.auth-layout .ant-tabs-ink-bar {
+  background: var(--theme-tabs-indicator-color) !important;
+  height: var(--theme-tabs-indicator-height) !important;
+}
+
+/* ==================== 表单 ==================== */
+.auth-layout .ant-form-item {
+  margin-bottom: var(--theme-spacing-lg);
+}
+
+/* ==================== 关闭按钮（弹窗模式） ==================== */
+.auth-layout .close-button {
+  position: absolute;
+  top: 24px;
+  right: 24px;
+  width: 32px;
+  height: 32px;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  font-size: 24px;
+  color: var(--theme-text-tertiary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  transition: var(--theme-transition-normal);
+  z-index: 10;
+}
+
+.auth-layout .close-button:hover {
+  background: rgba(0, 0, 0, 0.05);
+  color: var(--theme-text-primary);
+}
+
+/* ==================== 链接 ==================== */
+.auth-layout .links-container {
+  margin-top: var(--theme-spacing-lg);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.auth-layout .links-container a {
+  color: var(--theme-text-primary);
+  font-size: var(--theme-body-size);
+  font-weight: 500;
+}
+
+.auth-layout .links-container span {
+  color: var(--theme-border-light);
+  margin: 0 12px;
+}
+
+/* ==================== 提示信息 ==================== */
+.auth-layout .ant-alert {
+  border-radius: 12px;
+  margin-bottom: var(--theme-spacing-lg);
+}
+
+/* ==================== 验证码输入组合 ==================== */
+.auth-layout .verification-code-input {
+  display: flex;
+  gap: 12px;
+}
+
+.auth-layout .verification-code-input .ant-input {
+  flex: 1;
+}
+
+.auth-layout .verification-code-input .ant-btn {
+  flex-shrink: 0;
+  min-width: 120px;
+}
+
+/* ==================== 表单错误状态 ==================== */
+.auth-layout .ant-form-item-has-error .ant-input,
+.auth-layout .ant-form-item-has-error .ant-input-affix-wrapper,
+.auth-layout .ant-form-item-has-error .ant-input-password {
+  border-color: var(--theme-input-error-border) !important;
+}
+
+.auth-layout .ant-form-item-has-error .ant-input:focus,
+.auth-layout .ant-form-item-has-error .ant-input-affix-wrapper:focus,
+.auth-layout .ant-form-item-has-error .ant-input-affix-wrapper-focused,
+.auth-layout .ant-form-item-has-error .ant-input-password:focus {
+  border-color: var(--theme-input-error-border) !important;
+  box-shadow: var(--theme-input-error-shadow) !important;
+}
+
+.auth-layout .ant-form-item-explain-error {
+  color: var(--theme-error-text-color) !important;
+  font-size: var(--theme-error-text-size, 12px) !important;
+  margin-top: 6px;
+  padding-left: 24px;                      /* 对齐胶囊输入框 */
+}

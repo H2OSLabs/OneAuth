@@ -1,0 +1,24 @@
+project:
+  name: OneAuth
+  description: 统一登录系统 (Kratos + Hydra) — admin UI 动态管理 OIDC 第三方登录
+  plans_dir: docs/plans/dynamic-oidc-providers
+
+team:
+  - id: Dev1
+    line: shared
+    branch: main
+    skills: [fullstack, go, react, postgres, kratos]
+parallel_capacity: 1
+
+work_calendar:
+  hours_per_day: 6
+  buffer_factor: 1.2  # 20% buffer for unknowns
+
+milestones:
+  - id: M1
+    name: 动态 OIDC Provider 配置 — A+ 范围
+    target_date: 2026-05-09
+    description: |
+      管理 Google / GitHub / WeChat OIDC provider 凭证 (client_id / client_secret / enabled)
+      通过 admin UI,免重启 Kratos。详见
+      docs/superpowers/specs/2026-05-06-dynamic-oidc-providers-design.md

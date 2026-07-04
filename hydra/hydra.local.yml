@@ -1,0 +1,93 @@
+version: v25.4.0
+
+dsn: postgres://postgres:postgres@localhost:5432/hydra?sslmode=disable
+
+serve:
+  public:
+    port: 4444
+    host: 0.0.0.0
+    cors:
+      enabled: true
+      allowed_origins:
+        - http://localhost:8081
+        - http://localhost:5173
+        - http://localhost:3000
+      allowed_methods:
+        - POST
+        - GET
+        - PUT
+        - PATCH
+        - DELETE
+        - OPTIONS
+      allowed_headers:
+        - Authorization
+        - Content-Type
+        - Cookie
+      exposed_headers:
+        - Content-Type
+        - Set-Cookie
+      allow_credentials: true
+  admin:
+    port: 4445
+    host: 0.0.0.0
+  cookies:
+    same_site_mode: Lax
+
+urls:
+  self:
+    issuer: http://localhost:4444
+  consent: http://localhost:8081/consent
+  login: http://localhost:8081/login
+  logout: http://localhost:8081/logout
+  error: http://localhost:8081/error
+  post_logout_redirect: http://localhost:8081
+
+secrets:
+  system:
+    - youReallyNeedToChangeThis-PleaseChangeInProduction
+  cookie:
+    - anotherVerySecretKey-PleaseChangeInProduction
+
+oidc:
+  subject_identifiers:
+    supported_types:
+      - public
+      - pairwise
+    pairwise:
+      salt: someVerySecretSaltValue-PleaseChangeInProduction
+  dynamic_client_registration:
+    enabled: false
+
+oauth2:
+  expose_internal_errors: true
+  pkce:
+    enforced: false
+    enforced_for_public_clients: true
+  
+webfinger:
+  oidc_discovery:
+    supported_claims:
+      - email
+      - email_verified
+      - name
+      - username
+      - phone
+      - phone_verified
+    supported_scope:
+      - openid
+      - profile
+      - email
+      - phone
+      - offline_access
+
+ttl:
+  access_token: 1h
+  refresh_token: 720h  # 30 days
+  id_token: 1h
+  auth_code: 10m
+  login_consent_request: 30m
+
+log:
+  level: info
+  format: text
+  leak_sensitive_values: false

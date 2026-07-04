@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>OneAuth 自定义登录测试页面</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB',
+        'Microsoft YaHei', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .container {
+      background: white;
+      border-radius: 16px;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+      padding: 40px;
+      max-width: 900px;
+      width: 100%;
+    }
+    h1 {
+      text-align: center;
+      color: #333;
+      margin-bottom: 10px;
+      font-size: 32px;
+    }
+    .subtitle {
+      text-align: center;
+      color: #666;
+      margin-bottom: 40px;
+      font-size: 16px;
+    }
+    .test-section {
+      margin-bottom: 40px;
+      padding: 24px;
+      background: #f8f9fa;
+      border-radius: 12px;
+      border-left: 4px solid #667eea;
+    }
+    .test-section h2 {
+      color: #667eea;
+      margin-bottom: 16px;
+      font-size: 20px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .test-section p {
+      color: #666;
+      margin-bottom: 16px;
+      line-height: 1.6;
+    }
+    .button-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .btn {
+      padding: 12px 24px;
+      border: none;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.3s;
+      text-decoration: none;
+      display: inline-block;
+      color: white;
+    }
+    .btn-primary {
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    }
+    .btn-primary:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 6px 20px rgba(102, 126, 234, 0.4);
+    }
+    .btn-secondary {
+      background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+    }
+    .btn-secondary:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 6px 20px rgba(245, 87, 108, 0.4);
+    }
+    .btn-success {
+      background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
+    }
+    .btn-success:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 6px 20px rgba(79, 172, 254, 0.4);
+    }
+    .btn-warning {
+      background: linear-gradient(135deg, #fa709a 0%, #fee140 100%);
+    }
+    .btn-warning:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 6px 20px rgba(254, 225, 64, 0.4);
+    }
+    code {
+      background: #e9ecef;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-family: 'Courier New', monospace;
+      font-size: 13px;
+      color: #e83e8c;
+    }
+    .url-display {
+      background: #fff;
+      padding: 12px;
+      border-radius: 6px;
+      margin-top: 12px;
+      font-family: 'Courier New', monospace;
+      font-size: 12px;
+      color: #495057;
+      word-break: break-all;
+      border: 1px solid #dee2e6;
+    }
+    .emoji {
+      font-size: 24px;
+      margin-right: 8px;
+    }
+    .footer {
+      text-align: center;
+      color: #999;
+      margin-top: 40px;
+      font-size: 14px;
+    }
+    .footer a {
+      color: #667eea;
+      text-decoration: none;
+    }
+    .footer a:hover {
+      text-decoration: underline;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>🎯 OneAuth 自定义登录/注册测试</h1>
+    <p class="subtitle">点击按钮测试不同的配置组合</p>
+
+    <!-- 登录页测试 -->
+    <div class="test-section">
+      <h2><span class="emoji">🔐</span>登录页测试</h2>
+
+      <p><strong>场景 1: 仅手机验证码登录</strong></p>
+      <div class="button-group">
+        <a href="http://localhost:8081/login?login_methods=phone&enable_social=false&return_to=http://localhost:5173/"
+           class="btn btn-primary" target="_blank">
+          测试：仅手机验证码
+        </a>
+      </div>
+      <div class="url-display">
+        URL: http://localhost:8081/login?login_methods=phone&enable_social=false&return_to=http://localhost:5173/
+      </div>
+
+      <p style="margin-top: 24px;"><strong>场景 2: 密码 + 邮箱验证码（默认选邮箱）</strong></p>
+      <div class="button-group">
+        <a href="http://localhost:8081/login?login_methods=password,email&default_method=email&enable_social=false"
+           class="btn btn-secondary" target="_blank">
+          测试：密码+邮箱
+        </a>
+      </div>
+      <div class="url-display">
+        URL: http://localhost:8081/login?login_methods=password,email&default_method=email&enable_social=false
+      </div>
+
+      <p style="margin-top: 24px;"><strong>场景 3: 所有登录方式 + 社交登录</strong></p>
+      <div class="button-group">
+        <a href="http://localhost:8081/login?login_methods=password,phone,email&enable_social=true"
+           class="btn btn-success" target="_blank">
+          测试：完整功能
+        </a>
+      </div>
+      <div class="url-display">
+        URL: http://localhost:8081/login?login_methods=password,phone,email&enable_social=true
+      </div>
+    </div>
+
+    <!-- 注册页测试 -->
+    <div class="test-section">
+      <h2><span class="emoji">📝</span>注册页测试</h2>
+
+      <p><strong>场景 1: 简化注册（邮箱+密码，无确认）</strong></p>
+      <div class="button-group">
+        <a href="http://localhost:8081/register?verify_method=email&confirm_password=false&require_username=false&return_to=http://localhost:5173/welcome"
+           class="btn btn-primary" target="_blank">
+          测试：最简注册
+        </a>
+      </div>
+      <div class="url-display">
+        URL: http://localhost:8081/register?verify_method=email&confirm_password=false&require_username=false&return_to=http://localhost:5173/welcome
+      </div>
+
+      <p style="margin-top: 24px;"><strong>场景 2: 手机号注册（无确认密码）</strong></p>
+      <div class="button-group">
+        <a href="http://localhost:8081/register?verify_method=phone&confirm_password=false"
+           class="btn btn-secondary" target="_blank">
+          测试：手机注册
+        </a>
+      </div>
+      <div class="url-display">
+        URL: http://localhost:8081/register?verify_method=phone&confirm_password=false
+      </div>
+
+      <p style="margin-top: 24px;"><strong>场景 3: 完整注册（所有字段）</strong></p>
+      <div class="button-group">
+        <a href="http://localhost:8081/register?require_username=true&verify_method=both&confirm_password=true&require_name=true"
+           class="btn btn-success" target="_blank">
+          测试：完整注册
+        </a>
+      </div>
+      <div class="url-display">
+        URL: http://localhost:8081/register?require_username=true&verify_method=both&confirm_password=true&require_name=true
+      </div>
+    </div>
+
+    <!-- 弹窗模式测试 -->
+    <div class="test-section">
+      <h2><span class="emoji">🪟</span>弹窗模式测试</h2>
+
+      <p><strong>场景: 弹窗 + 手机登录</strong></p>
+      <div class="button-group">
+        <button class="btn btn-warning" onclick="openPopupLogin()">
+          测试：弹窗登录
+        </button>
+      </div>
+      <div class="url-display">
+        URL: http://localhost:8081/login?mode=popup&login_methods=phone&enable_social=false
+      </div>
+    </div>
+
+    <div class="footer">
+      <p>OneAuth Team @ H2OS Labs | <a href="../../CUSTOMIZABLE_UI_QUICK_REFERENCE.md" target="_blank">查看文档</a></p>
+    </div>
+  </div>
+
+  <script>
+    function openPopupLogin() {
+      const width = 500;
+      const height = 600;
+      const left = (screen.width - width) / 2;
+      const top = (screen.height - height) / 2;
+
+      const popup = window.open(
+        'http://localhost:8081/login?mode=popup&login_methods=phone&enable_social=false',
+        'OneAuth Login',
+        `width=${width},height=${height},left=${left},top=${top},resizable=yes,scrollbars=yes`
+      );
+
+      // 监听弹窗消息
+      window.addEventListener('message', (event) => {
+        if (event.data.type === 'LOGIN_SUCCESS_GENERIC') {
+          console.log('✅ 登录成功！');
+          alert('登录成功！');
+          if (popup && !popup.closed) {
+            popup.close();
+          }
+        }
+      });
+    }
+  </script>
+</body>
+</html>

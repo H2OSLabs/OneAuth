@@ -1,0 +1,271 @@
+/**
+ * OneAuth 默认主题
+ *
+ * Ant Design 标准风格
+ * 适用于: 通用客户端
+ *
+ * 维护者: OneAuth Team
+ * 最后更新: 2024-01-14
+ */
+
+/* 导入基础变量（可选，base.css 会自动加载） */
+/* @import './base.css'; */
+
+:root {
+  /* 使用默认值，无需覆盖 */
+  --theme-primary: #1677ff;
+  --theme-primary-hover: #4096ff;
+}
+
+/* ==================== 页面布局 ==================== */
+.auth-layout {
+  background: var(--theme-layout-bg);
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.auth-content {
+  width: 100%;
+  max-width: var(--theme-content-width);
+}
+
+/* ==================== 卡片容器 ==================== */
+.auth-card,
+.auth-layout .ant-card {
+  border-radius: var(--theme-card-radius) !important;
+  box-shadow: var(--theme-shadow-md) !important;
+  background: var(--theme-bg-primary) !important;
+}
+
+.auth-card .ant-card-body,
+.auth-layout .ant-card-body {
+  padding: var(--theme-card-padding) !important;
+}
+
+/* ==================== 标题 ==================== */
+.auth-title,
+.auth-layout h1 {
+  font-size: var(--theme-title-size) !important;
+  font-weight: var(--theme-title-weight) !important;
+  color: var(--theme-title-color) !important;
+  margin-bottom: var(--theme-title-margin-bottom) !important;
+  text-align: center;
+}
+
+.auth-subtitle {
+  font-size: var(--theme-subtitle-size);
+  color: var(--theme-subtitle-color);
+  text-align: center;
+  margin-bottom: var(--theme-spacing-lg);
+}
+
+/* ==================== 表单 ==================== */
+.auth-layout .ant-form-item {
+  margin-bottom: var(--theme-spacing-lg);
+}
+
+.auth-layout .ant-form-item-label > label {
+  color: var(--theme-text-primary);
+  font-size: var(--theme-body-size);
+}
+
+/* ==================== 输入框 ==================== */
+.auth-layout .ant-input,
+.auth-layout .ant-input-password,
+.auth-layout .ant-input-affix-wrapper {
+  height: var(--theme-input-height) !important;
+  border-radius: var(--theme-input-radius) !important;
+  border-width: var(--theme-input-border-width) !important;
+  border-color: var(--theme-border) !important;
+  font-size: var(--theme-input-font-size) !important;
+  padding: var(--theme-input-padding) !important;
+  background: var(--theme-input-bg) !important;
+  transition: var(--theme-transition-normal) !important;
+}
+
+.auth-layout .ant-input-affix-wrapper {
+  display: flex;
+  align-items: center;
+}
+
+.auth-layout .ant-input-affix-wrapper > input.ant-input {
+  height: auto !important;
+  padding: 0 !important;
+  border: none !important;
+  background: transparent !important;
+}
+
+.auth-layout .ant-input:focus,
+.auth-layout .ant-input-affix-wrapper:focus,
+.auth-layout .ant-input-affix-wrapper-focused {
+  border-color: var(--theme-input-focus-border) !important;
+  box-shadow: var(--theme-input-focus-shadow) !important;
+}
+
+.auth-layout .ant-input::placeholder {
+  color: var(--theme-text-placeholder);
+}
+
+/* ==================== 主按钮 ==================== */
+.auth-layout .ant-btn-primary {
+  height: var(--theme-button-height) !important;
+  border-radius: var(--theme-button-radius) !important;
+  padding: var(--theme-button-padding) !important;
+  font-size: var(--theme-button-font-size) !important;
+  font-weight: var(--theme-button-font-weight) !important;
+  background: var(--theme-primary) !important;
+  border-color: var(--theme-primary) !important;
+  color: var(--theme-primary-text) !important;
+  transition: var(--theme-transition-normal) !important;
+}
+
+.auth-layout .ant-btn-primary:hover {
+  background: var(--theme-primary-hover) !important;
+  border-color: var(--theme-primary-hover) !important;
+  transform: var(--theme-hover-transform);
+}
+
+.auth-layout .ant-btn-primary:active {
+  background: var(--theme-primary-active) !important;
+  transform: var(--theme-active-transform);
+}
+
+/* ==================== 默认按钮 ==================== */
+.auth-layout .ant-btn-default {
+  height: var(--theme-button-height) !important;
+  border-radius: var(--theme-button-radius) !important;
+  padding: var(--theme-button-padding) !important;
+  font-size: var(--theme-button-font-size) !important;
+  border-color: var(--theme-border) !important;
+  color: var(--theme-text-primary) !important;
+  transition: var(--theme-transition-normal) !important;
+}
+
+.auth-layout .ant-btn-default:hover {
+  border-color: var(--theme-primary) !important;
+  color: var(--theme-primary) !important;
+}
+
+/* ==================== 社交登录 ==================== */
+.auth-layout .social-login-container {
+  margin-top: var(--theme-spacing-xl);
+}
+
+.auth-layout .social-login .ant-btn {
+  border-radius: var(--theme-social-btn-radius) !important;
+  background: var(--theme-social-btn-bg) !important;
+  border: none !important;
+}
+
+.auth-layout .social-login .ant-btn:hover {
+  background: var(--theme-social-btn-hover-bg) !important;
+}
+
+/* ==================== Tabs ==================== */
+.auth-layout .ant-tabs-nav {
+  margin-bottom: var(--theme-spacing-lg) !important;
+}
+
+.auth-layout .ant-tabs-tab {
+  font-size: var(--theme-body-size);
+  color: var(--theme-text-secondary);
+}
+
+.auth-layout .ant-tabs-tab-active .ant-tabs-tab-btn {
+  color: var(--theme-tabs-active-color) !important;
+}
+
+.auth-layout .ant-tabs-ink-bar {
+  background: var(--theme-tabs-indicator-color) !important;
+  height: var(--theme-tabs-indicator-height) !important;
+}
+
+/* ==================== 链接 ==================== */
+.auth-layout a {
+  color: var(--theme-link-color);
+  transition: var(--theme-transition-fast);
+}
+
+.auth-layout a:hover {
+  color: var(--theme-link-hover-color);
+}
+
+.auth-layout .links-container {
+  margin-top: var(--theme-spacing-lg);
+  text-align: center;
+}
+
+.auth-layout .links-container a {
+  font-size: var(--theme-small-size);
+}
+
+/* ==================== 分割线 ==================== */
+.auth-layout .ant-divider {
+  border-color: var(--theme-divider-color) !important;
+}
+
+.auth-layout .ant-divider-inner-text {
+  color: var(--theme-divider-text-color) !important;
+  font-size: var(--theme-small-size) !important;
+}
+
+/* ==================== 提示信息 ==================== */
+.auth-layout .ant-alert {
+  border-radius: var(--theme-card-radius);
+  margin-bottom: var(--theme-spacing-lg);
+}
+
+/* ==================== 验证码按钮 ==================== */
+.auth-layout .verification-code-btn {
+  height: var(--theme-input-height) !important;
+  border-radius: var(--theme-button-radius) !important;
+}
+
+/* ==================== 关闭按钮（弹窗模式） ==================== */
+.auth-layout .close-button {
+  position: absolute;
+  top: 24px;
+  right: 24px;
+  width: 32px;
+  height: 32px;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  font-size: 24px;
+  color: var(--theme-text-tertiary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  transition: var(--theme-transition-normal);
+  z-index: 10;
+}
+
+.auth-layout .close-button:hover {
+  background: rgba(0, 0, 0, 0.05);
+  color: var(--theme-text-primary);
+}
+
+/* ==================== 表单错误状态 ==================== */
+.auth-layout .ant-form-item-has-error .ant-input,
+.auth-layout .ant-form-item-has-error .ant-input-affix-wrapper,
+.auth-layout .ant-form-item-has-error .ant-input-password {
+  border-color: var(--theme-input-error-border) !important;
+}
+
+.auth-layout .ant-form-item-has-error .ant-input:focus,
+.auth-layout .ant-form-item-has-error .ant-input-affix-wrapper:focus,
+.auth-layout .ant-form-item-has-error .ant-input-affix-wrapper-focused,
+.auth-layout .ant-form-item-has-error .ant-input-password:focus {
+  border-color: var(--theme-input-error-border) !important;
+  box-shadow: var(--theme-input-error-shadow) !important;
+}
+
+.auth-layout .ant-form-item-explain-error {
+  color: var(--theme-error-text-color) !important;
+  font-size: var(--theme-error-text-size) !important;
+  margin-top: 4px;
+}

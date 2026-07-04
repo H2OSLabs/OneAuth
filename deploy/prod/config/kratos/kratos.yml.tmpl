@@ -1,0 +1,174 @@
+# Ory Kratos 生产环境配置
+
+version: v25.4.0
+
+# 数据库由环境变量 DSN 指定（必须是外部数据库）
+
+serve:
+  public:
+    base_url: https://one-auth.h2os.cloud
+    cors:
+      enabled: true
+      allowed_origins:
+        - https://one-auth.h2os.cloud
+        - https://synnovator.com
+        - https://www.synnovator.com
+        - https://service.synnovator.com
+      allowed_methods:
+        - POST
+        - GET
+        - PUT
+        - PATCH
+        - DELETE
+        - OPTIONS
+      allowed_headers:
+        - Authorization
+        - Content-Type
+        - Cookie
+        - X-Requested-With
+      exposed_headers:
+        - Content-Type
+        - Set-Cookie
+      allow_credentials: true
+  admin:
+    base_url: http://localhost:4434/  # Admin API 仅内网访问
+
+selfservice:
+  default_browser_return_url: https://one-auth.h2os.cloud/
+  allowed_return_urls:
+    - https://one-auth.h2os.cloud
+    - https://synnovator.com
+    - https://www.synnovator.com
+    - https://service.synnovator.com
+
+  methods:
+    password:
+      enabled: true
+      config:
+        haveibeenpwned_enabled: true  # 启用密码泄露检查
+        min_password_length: 8
+        identifier_similarity_check_enabled: true
+    code:
+      enabled: true
+      config:
+        lifespan: 15m
+      passwordless_enabled: true
+      mfa_enabled: false
+
+    # TOTP 双因素认证
+    totp:
+      enabled: true
+      config:
+        issuer: OneAuth
+
+    # OIDC 第三方登录（Google、GitHub）
+    oidc:
+      enabled: true
+      config:
+        providers:
+          # ONEAUTH:OIDC_PROVIDERS
+
+  flows:
+    error:
+      ui_url: https://one-auth.h2os.cloud/error
+
+    settings:
+      ui_url: https://one-auth.h2os.cloud/settings
+      privileged_session_max_age: 15m
+      required_aal: highest_available
+
+    recovery:
+      enabled: true
+      ui_url: https://one-auth.h2os.cloud/recovery
+      lifespan: 1h
+
+    verification:
+      enabled: true
+      ui_url: https://one-auth.h2os.cloud/verification
+      lifespan: 1h
+
+    logout:
+      after:
+        default_browser_return_url: https://one-auth.h2os.cloud/login
+
+    login:
+      ui_url: https://one-auth.h2os.cloud/login
+      lifespan: 10m
+      after:
+        default_browser_return_url: https://one-auth.h2os.cloud/
+        password:
+          hooks:
+            - hook: revoke_active_sessions
+        code:
+          hooks:
+            - hook: revoke_active_sessions
+        oidc:
+          hooks:
+            - hook: revoke_active_sessions
+
+    registration:
+      lifespan: 10m
+      ui_url: https://one-auth.h2os.cloud/register
+      after:
+        password:
+          hooks:
+            - hook: session
+        code:
+          hooks:
+            - hook: session
+        oidc:
+          hooks:
+            - hook: session
+
+session:
+  cookie:
+    domain: .h2os.cloud
+    same_site: Lax
+    persistent: true
+  lifespan: 24h
+  earliest_possible_extend: 1h
+  whoami:
+    required_aal: aal1
+
+log:
+  level: warning  # 生产环境使用 warn 级别
+  format: json
+  leak_sensitive_values: false
+
+secrets:
+  cookie:
+    - OVERRIDDEN-BY-ENV-SECRETS_COOKIE_0
+  cipher:
+    - OVERRIDDEN-BY-ENV-SECRETS_CIPHER_0
+
+ciphers:
+  algorithm: xchacha20-poly1305
+
+hashers:
+  algorithm: bcrypt
+  bcrypt:
+    cost: 12  # 生产环境使用更高的 cost
+
+identity:
+  default_schema_id: default
+  schemas:
+    - id: default
+      url: file:///etc/config/kratos/identity.schema.json
+
+courier:
+  smtp:
+    connection_uri: smtps://placeholder:placeholder@placeholder:587/
+    from_address: noreply@example.com
+    from_name: OneAuth
+
+  channels:
+    - id: sms
+      type: http
+      request_config:
+        url: http://oneauth-prod:8080/api/kratos/courier
+        method: POST
+        headers:
+          Content-Type: application/json
+          Authorization: OVERRIDDEN-BY-ENV
+        body: file:///etc/config/kratos/sms-body.jsonnet
+  template_override_path: /etc/config/kratos/courier-templates

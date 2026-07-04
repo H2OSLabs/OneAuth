@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>注册验证码</title>
+</head>
+<body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333;">
+    <div style="max-width: 600px; margin: 0 auto; padding: 20px;">
+        <h2 style="color: #4F46E5;">欢迎注册 OneAuth</h2>
+        <p>您好，</p>
+        <p>您正在注册 OneAuth 账户。请使用以下验证码完成注册：</p>
+        <div style="background-color: #F3F4F6; padding: 20px; border-radius: 8px; text-align: center; margin: 30px 0;">
+            <span style="font-size: 32px; font-weight: bold; letter-spacing: 8px; color: #4F46E5;">{{ .RegistrationCode }}</span>
+        </div>
+        <p>验证码有效期为 <strong>5 分钟</strong>。</p>
+        <p>如果您没有请求此验证码，请忽略此邮件。</p>
+        <hr style="border: none; border-top: 1px solid #E5E7EB; margin: 30px 0;">
+        <p style="font-size: 12px; color: #6B7280;">
+            此邮件由系统自动发送，请勿直接回复。
+        </p>
+    </div>
+</body>
+</html>

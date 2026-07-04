@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>验证邮箱</title>
+</head>
+<body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333;">
+    <div style="max-width: 600px; margin: 0 auto; padding: 20px;">
+        <h2>验证您的邮箱地址</h2>
+        <p>您好，</p>
+        <p>感谢您注册！请使用以下验证码完成邮箱验证：</p>
+        
+        <div style="background-color: #f4f4f4; padding: 15px; margin: 20px 0; text-align: center; font-size: 24px; font-weight: bold; letter-spacing: 5px;">
+            {{ .VerificationCode }}
+        </div>
+        
+        <p>如果您没有注册账号，请忽略此邮件。</p>
+        
+        <hr style="border: none; border-top: 1px solid #ddd; margin: 30px 0;">
+        <p style="color: #999; font-size: 12px;">
+            此邮件由系统自动发送，请勿直接回复。<br>
+            © 2025 H2OS Labs. All rights reserved.
+        </p>
+    </div>
+</body>
+</html>

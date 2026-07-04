@@ -1,0 +1,425 @@
+tasks_meta:
+  source_type: ingested
+  generated_at: 2026-05-07
+  generated_from:
+    - docs/plans/dynamic-oidc-providers/2026-05-07-prd-structure.yaml
+    - docs/plans/dynamic-oidc-providers/2026-05-07-task-hints.yaml
+  b2_degradation: true
+  b2_synthesized: [gap_analysis]
+  milestone: M1
+
+tasks:
+  # ── P0 · Foundation (互不依赖,可并行) ──
+  - id: T0S.1
+    name: KEK 加密层
+    description: AES-256-GCM 信封加密;KEK 从 ONEAUTH_PROVIDER_KEK 加载,启动校验
+    line: shared
+    type: green
+    phase: P0
+    module: crypto-kek
+    gap_ref: null
+    story_refs: []
+    depends_on: []
+    blocked_by: []
+    deliverables:
+      - path: internal/oidc/crypto/kek.go
+        type: code
+      - path: internal/oidc/crypto/kek_test.go
+        type: test
+    may_touch: []
+    verification: go test ./internal/oidc/crypto/... -v (6 个测试 PASS)
+    estimated_effort: small
+    status: pending
+    owner: null
+    artifacts: []
+    traceability: task-hints-only
+    synthesized_module_id: crypto-kek
+
+  - id: T0S.2
+    name: 审计动作常量
+    description: 新增 ActionProviderUpdate / .Toggle / .SecretSet 三个常量
+    line: shared
+    type: green
+    phase: P0
+    module: audit-actions
+    gap_ref: null
+    story_refs: []
+    depends_on: []
+    blocked_by: []
+    deliverables:
+      - path: internal/audit/models.go
+        type: code
+    may_touch: []
+    verification: go build ./internal/audit/... 通过
+    estimated_effort: small
+    status: pending
+    owner: null
+    artifacts: []
+    traceability: task-hints-only
+    synthesized_module_id: audit-actions
+
+  - id: T0S.3
+    name: oidc_providers 表 + Repo
+    description: migration v2 + Repo CRUD (Upsert/Get/List/SetEnabled/Count) + KnownIDs
+    line: shared
+    type: green
+    phase: P0
+    module: providers-repo
+    gap_ref: null
+    story_refs: []
+    depends_on: []
+    blocked_by: []
+    deliverables:
+      - path: internal/db/postgres.go
+        type: code
+        action: modify
+      - path: internal/oidc/providers/provider.go
+        type: code
+      - path: internal/oidc/providers/provider_test.go
+        type: test
+    may_touch: []
+    verification: |
+      go test ./internal/oidc/providers/... -v (Repo* tests PASS,无 DB 时 skip)
+      go test ./internal/db/... -v (现有迁移测试不退化)
+    estimated_effort: small
+    status: pending
+    owner: null
+    artifacts: []
+    traceability: task-hints-only
+    synthesized_module_id: providers-repo
+
+  # ── P0 · Foundation (依赖 crypto + repo) ──
+  - id: T0S.4
+    name: Kratos 配置渲染器
+    description: |
+      ConfigRenderer 接口 + KratosRenderer 实现;模板占位符替换;
+      provider catalog 硬编码 (mapper_url/scope/requested_claims);atomic write
+    line: shared
+    type: green
+    phase: P0
+    module: config-renderer
+    gap_ref: null
+    story_refs: []
+    depends_on: [T0S.1, T0S.3]
+    blocked_by: []
+    deliverables:
+      - path: internal/oidc/renderer/renderer.go
+        type: code
+      - path: internal/oidc/renderer/renderer_test.go
+        type: test
+      - path: go.mod
+        type: config
+        action: modify
+      - path: go.sum
+        type: config
+        action: modify
+    may_touch: []
+    verification: go test ./internal/oidc/renderer/... -v (3 个测试 PASS)
+    estimated_effort: small
+    status: pending
+    owner: null
+    artifacts: []
+    traceability: task-hints-only
+    synthesized_module_id: config-renderer
+
+  - id: T0S.5
+    name: Bootstrap Seeder
+    description: |
+      启动时若 providers 表为空,按 YAML→ONEAUTH_SEED_*→legacy WeChat env 顺序加密 seed;
+      ExtractFromYAML 跳过 OVERRIDDEN-BY-ENV
+    line: shared
+    type: green
+    phase: P0
+    module: providers-seed
+    gap_ref: null
+    story_refs: []
+    depends_on: [T0S.1, T0S.3]
+    blocked_by: []
+    deliverables:
+      - path: internal/oidc/providers/seed.go
+        type: code
+      - path: internal/oidc/providers/seed_test.go
+        type: test
+    may_touch: []
+    verification: go test ./internal/oidc/providers/... -run Seed -v (4 个测试 PASS)
+    estimated_effort: small
+    status: pending
+    owner: null
+    artifacts: []
+    traceability: task-hints-only
+    synthesized_module_id: providers-seed
+
+  # ── P1 · Server Integration ──
+  - id: T1S.1
+    name: APIServer 装配
+    description: |
+      Config 加 KEK + 模板路径字段 + Validate 强校验;
+      APIServer 加 providerRepo / providerKEK / providerRenderer 字段;
+      构造器中装配 + SeedIfEmpty + 初次 Render
+    line: shared
+    type: green
+    phase: P1
+    module: server-wiring
+    gap_ref: null
+    story_refs: []
+    depends_on: [T0S.1, T0S.3, T0S.4, T0S.5]
+    blocked_by: []
+    deliverables:
+      - path: internal/config/config.go
+        type: code
+        action: modify
+      - path: internal/server/api.go
+        type: code
+        action: modify
+        note: APIServer 结构体 + 构造器 (路径需 grep 定位)
+    may_touch:
+      - internal/config/config_test.go
+    verification: go build ./... 通过
+    estimated_effort: small
+    status: pending
+    owner: null
+    artifacts: []
+    traceability: task-hints-only
+    synthesized_module_id: server-wiring
+
+  - id: T1S.2
+    name: Admin API Handlers
+    description: |
+      handleAdminListProviders (永远 3 slot) + handleAdminUpdateProvider (PUT,空 secret 不动) +
+      handleAdminToggleProvider (PATCH);失败回滚 DB;走 audit
+    line: shared
+    type: green
+    phase: P1
+    module: admin-api
+    gap_ref: null
+    story_refs: []
+    depends_on: [T1S.1, T0S.2]
+    blocked_by: []
+    deliverables:
+      - path: internal/server/admin.go
+        type: code
+        action: modify
+        note: 加 maskSecret 工具 + 3 handlers + registerAdminRoutes 路由
+    may_touch: []
+    verification: |
+      go build ./... 通过
+      手工 curl -b "ory_kratos_session=..." http://localhost:8080/admin/api/providers 返回 3 个 slot
+    estimated_effort: medium
+    status: pending
+    owner: null
+    artifacts: []
+    traceability: task-hints-only
+    synthesized_module_id: admin-api
+
+  - id: T1S.3
+    name: Kratos 模板文件 (3 环境)
+    description: |
+      kratos.local.yml / deploy/test/.../kratos.yml / deploy/prod/.../kratos.yml 各拷贝一份 .tmpl,
+      保留 providers: 行,把列表项替换为 # ONEAUTH:OIDC_PROVIDERS (列对齐 +2 indent)
+    line: shared
+    type: green
+    phase: P1
+    module: kratos-templates
+    gap_ref: null
+    story_refs: []
+    depends_on: [T0S.4]
+    blocked_by: []
+    deliverables:
+      - path: kratos/kratos.local.yml.tmpl
+        type: config
+      - path: deploy/test/config/kratos/kratos.yml.tmpl
+        type: config
+      - path: deploy/prod/config/kratos/kratos.yml.tmpl
+        type: config
+    may_touch: []
+    verification: |
+      启动服务,diff -u kratos/kratos.local.yml /tmp/kratos.rendered.yml
+      providers 块语义等价 (id/provider/client_id/client_secret/mapper_url/scope)
+    estimated_effort: small
+    status: pending
+    owner: null
+    artifacts: []
+    traceability: task-hints-only
+    synthesized_module_id: kratos-templates
+
+  # ── P2 · Frontend ──
+  - id: T2S.1
+    name: 前端 Service 模块
+    description: OIDCProvider 类型 + listProviders / updateProvider / toggleProvider
+    line: shared
+    type: green
+    phase: P2
+    module: web-service
+    gap_ref: null
+    story_refs: []
+    depends_on: [T1S.2]
+    blocked_by: []
+    deliverables:
+      - path: web/src/services/admin.ts
+        type: code
+        action: modify
+    may_touch: []
+    verification: cd web && npx tsc --noEmit 无错误
+    estimated_effort: small
+    status: pending
+    owner: null
+    artifacts: []
+    traceability: task-hints-only
+    synthesized_module_id: web-service
+
+  - id: T2S.2
+    name: Providers 管理页 + Edit Modal
+    description: |
+      ProvidersPage 永远 3 张卡片 (configured/未配置/损坏 三态;Switch 启停;Edit 按钮);
+      EditModal 支持 insert/edit 两模式;decryption_ok=false 显示红色 banner;
+      空 secret 在 edit 时允许、insert 时必填
+    line: shared
+    type: green
+    phase: P2
+    module: web-page
+    gap_ref: null
+    story_refs: []
+    depends_on: [T2S.1]
+    blocked_by: []
+    deliverables:
+      - path: web/src/pages/Admin/Providers/index.tsx
+        type: code
+      - path: web/src/pages/Admin/Providers/EditModal.tsx
+        type: code
+    may_touch: []
+    verification: cd web && npx tsc --noEmit 无错误
+    estimated_effort: medium
+    status: pending
+    owner: null
+    artifacts: []
+    traceability: task-hints-only
+    synthesized_module_id: web-page
+
+  - id: T2S.3
+    name: 路由 + 侧边栏入口
+    description: /admin/providers 路由注册 + admin 侧边栏新增"第三方登录"
+    line: shared
+    type: green
+    phase: P2
+    module: web-routing
+    gap_ref: null
+    story_refs: []
+    depends_on: [T2S.2]
+    blocked_by: []
+    deliverables:
+      - path: web/src/router.tsx
+        type: code
+        action: modify
+      - path: web/src/pages/Admin/index.tsx
+        type: code
+        action: modify
+    may_touch: []
+    verification: |
+      浏览器手动冒烟 6 项 checklist:
+      1. /admin/providers 渲染 3 张卡片
+      2. 编辑按钮打开 modal,prefilled
+      3. 空 secret 提交保留旧值
+      4. 新 secret 提交,mask 末 4 位变化
+      5. Switch 切换,Tag 颜色变化
+      6. 刷新页面持久化
+      额外: tail Kratos logs 确认 reload (无重启)
+    estimated_effort: small
+    status: pending
+    owner: null
+    artifacts: []
+    traceability: task-hints-only
+    synthesized_module_id: web-routing
+
+  # ── P3 · Documentation ──
+  - id: T3S.1
+    name: 运维文档 + .env.local 示例
+    description: |
+      .env.local 加 ONEAUTH_PROVIDER_KEK / 模板路径 / 可选 ONEAUTH_SEED_* 注释;
+      docs/DYNAMIC_OIDC_PROVIDERS.md 写一次性设置 / 首次启动 / 日常用法 / 失败模式表 / 限制
+    line: shared
+    type: green
+    phase: P3
+    module: docs-env
+    gap_ref: null
+    story_refs: []
+    depends_on: [T1S.2, T2S.3]
+    blocked_by: []
+    deliverables:
+      - path: .env.local
+        type: config
+        action: modify
+      - path: docs/DYNAMIC_OIDC_PROVIDERS.md
+        type: doc
+    may_touch: []
+    verification: 文档审阅;无运行时测试
+    estimated_effort: small
+    status: pending
+    owner: null
+    artifacts: []
+    traceability: task-hints-only
+    synthesized_module_id: docs-env
+
+dependency_graph:
+  T0S.1: [T0S.4, T0S.5, T1S.1]
+  T0S.2: [T1S.2]
+  T0S.3: [T0S.4, T0S.5, T1S.1]
+  T0S.4: [T1S.1, T1S.3]
+  T0S.5: [T1S.1]
+  T1S.1: [T1S.2]
+  T1S.2: [T2S.1, T3S.1]
+  T1S.3: []
+  T2S.1: [T2S.2]
+  T2S.2: [T2S.3]
+  T2S.3: [T3S.1]
+  T3S.1: []
+
+critical_path: [T0S.1, T0S.4, T1S.1, T1S.2, T2S.1, T2S.2, T2S.3, T3S.1]
+critical_path_length: 8
+
+phases:
+  - id: P0
+    name: Foundation (crypto + DB + renderer + seed + audit)
+    milestone: M1
+    tasks: [T0S.1, T0S.2, T0S.3, T0S.4, T0S.5]
+    gate: 5 个底层包独立测试 PASS;go build ./... 通过
+  - id: P1
+    name: Server Integration (装配 + API + 模板)
+    milestone: M1
+    tasks: [T1S.1, T1S.2, T1S.3]
+    gate: 启动服务,curl /admin/api/providers 返回 3 slot;diff 验证模板渲染正确
+  - id: P2
+    name: Frontend (service + page + routing)
+    milestone: M1
+    tasks: [T2S.1, T2S.2, T2S.3]
+    gate: 浏览器 6 项冒烟全过;Kratos 自动 reload
+  - id: P3
+    name: Documentation
+    milestone: M1
+    tasks: [T3S.1]
+    gate: 运维指南覆盖 KEK 生成、首次启动、失败模式
+
+summary:
+  total_tasks: 12
+  by_type:
+    green: 12
+    yellow: 0
+    red: 0
+  by_line:
+    shared: 12
+  by_phase:
+    P0: 5
+    P1: 3
+    P2: 3
+    P3: 1
+  by_size:
+    small: 10
+    medium: 2
+    large: 0
+  critical_path_length: 8
+  estimated_duration: 2.5 days (单线开发)
+
+warnings:
+  - "B2 部分降级:gap-analysis.yaml 缺失,所有 task 标 traceability: task-hints-only — contract-check / retro 会跳过依赖 user_stories 的检查"
+  - "T1S.1 (server wiring) 涉及在 internal/server/api.go 里找 APIServer 构造器,代码位置不确定 — 执行时先 grep 'type APIServer' 定位"
+  - "T1S.2 / T2S.2 验证依赖 admin 登录态 (cookie),手工冒烟前需先用既有账号登录 admin 后台"
+  - "T2S.3 浏览器冒烟需要 Postgres + Kratos + Hydra 全部运行 — 本地完整开发环境是前提"

@@ -1,0 +1,648 @@
+# OneAuth 生产环境（Traefik 前置代理版）
+# 用途：在已有 Traefik 部署（共享 external 网络）的环境中，以容器方式部署 OneAuth / Kratos / Hydra
+# 特点：
+# - 不直接在宿主机暴露 HTTP 端口，由 Traefik 统一接入（80/443）
+# - 与 Traefik 通过 external 网络 `traefik-network` 进行通信
+
+services:
+  # 生产环境通常使用外部 PostgreSQL，此处保留容器数据库示例（与 nginx 版保持一致）
+  # 如需使用容器数据库，请取消注释并配置外部 Volume
+  # postgres:
+  #   image: ${POSTGRES_IMAGE:-registry.synnovator.com/library/postgres:17.4-alpine3.22}
+  #   container_name: oneauth-prod-postgres
+  #   restart: always
+  #   environment:
+  #     POSTGRES_USER: ${POSTGRES_USER}
+  #     POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+  #     POSTGRES_DB: ${POSTGRES_DB}
+  #   volumes:
+  #     - ${POSTGRES_DATA_PATH}:/var/lib/postgresql/data
+  #   networks:
+  #     - oneauth-net
+  #   deploy:
+  #     resources:
+  #       limits:
+  #         cpus: '2'
+  #         memory: 2G
+  #       reservations:
+  #         memory: 1G
+
+  # Ory Kratos - 身份认证（迁移）
+  kratos-migrate:
+    image: ${KRATOS_IMAGE:-registry.synnovator.com/oryd/kratos:v25.4.0}
+    container_name: oneauth-prod-kratos-migrate
+    restart: on-failure
+    environment:
+      DSN: ${KRATOS_DSN}
+    volumes:
+      - ./config/kratos:/etc/config/kratos:ro
+    command: migrate sql -e --yes --config /etc/config/kratos/kratos.yml
+    networks:
+      - oneauth-net
+    # 支持 Linux 环境访问宿主机 PostgreSQL
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # Ory Kratos - 身份认证（主服务）
+  kratos:
+    image: ${KRATOS_IMAGE:-registry.synnovator.com/oryd/kratos:v25.4.0}
+    container_name: oneauth-prod-kratos
+    restart: always
+    # 不在宿主机暴露端口，由 Traefik 通过 traefik-network 访问
+    environment:
+      DSN: ${KRATOS_DSN}
+      LOG_LEVEL: ${LOG_LEVEL:-warning}
+      SERVE_PUBLIC_BASE_URL: ${KRATOS_BASE_URL}
+      SERVE_ADMIN_BASE_URL: ${KRATOS_ADMIN_BASE_URL}
+      # Kratos secrets (Kratos env override: SECRETS_<KEY>_<INDEX>)
+      SECRETS_COOKIE_0: ${KRATOS_SECRET_COOKIE}
+      SECRETS_CIPHER_0: ${KRATOS_SECRET_CIPHER}
+      # OIDC providers — DEPRECATED in M2 (now managed via OneAuth admin UI →
+      # dynamic provider DB → renderer writes kratos.yml). Keeping these env
+      # overrides causes index conflicts when DB provider count != yaml count
+      # (kratos complains "providers/1 missing id/provider/mapper_url" if env
+      # tries to override an index that doesn't exist in the rendered yml).
+      # SELFSERVICE_METHODS_OIDC_CONFIG_PROVIDERS_0_CLIENT_ID: ${OIDC_GOOGLE_CLIENT_ID:-}
+      # SELFSERVICE_METHODS_OIDC_CONFIG_PROVIDERS_0_CLIENT_SECRET: ${OIDC_GOOGLE_CLIENT_SECRET:-}
+      # SELFSERVICE_METHODS_OIDC_CONFIG_PROVIDERS_1_CLIENT_ID: ${OIDC_GITHUB_CLIENT_ID:-}
+      # SELFSERVICE_METHODS_OIDC_CONFIG_PROVIDERS_1_CLIENT_SECRET: ${OIDC_GITHUB_CLIENT_SECRET:-}
+      # Courier (Kratos env override)
+      COURIER_SMTP_CONNECTION_URI: ${COURIER_SMTP_CONNECTION_URI}
+      COURIER_SMTP_FROM_ADDRESS: ${COURIER_SMTP_FROM_ADDRESS:-developer@h2oslabs.com}
+      COURIER_SMTP_FROM_NAME: ${COURIER_SMTP_FROM_NAME:-H2OS Labs}
+      COURIER_CHANNELS_0_REQUEST_CONFIG_HEADERS_AUTHORIZATION: ${KRATOS_COURIER_API_KEY:-internal-kratos-courier-key-please-change}
+      # HTTP 代理（用于访问 GitHub/Google OIDC 端点）
+      HTTP_PROXY: http://mihomo:7890
+      HTTPS_PROXY: http://mihomo:7890
+      NO_PROXY: localhost,127.0.0.1,kratos,hydra,oneauth-prod,host.docker.internal,*.h2os.cloud,smtp.feishu.cn
+    volumes:
+      - ./config/kratos:/etc/config/kratos:ro
+    command: serve all --config /etc/config/kratos/kratos.yml --watch-courier
+    depends_on:
+      - kratos-migrate
+      - mihomo
+    networks:
+      - oneauth-net
+      - traefik-network
+    # 支持 Linux 环境访问宿主机 PostgreSQL
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    labels:
+      # Traefik 标签 - Kratos Public API (内部路由，通过 OneAuth 代理)
+      - "traefik.enable=true"
+      - "traefik.docker.network=traefik-network"
+
+      # Kratos Public (4433) - 通过 OneAuth 代理访问，不直接暴露
+      - "traefik.http.services.kratos-public.loadbalancer.server.port=4433"
+      - "traefik.http.services.kratos-admin.loadbalancer.server.port=4434"
+
+      - "traefik.http.routers.kratos-health.rule=Host(`one-auth.h2os.cloud`) && Path(`/kratos/health/`)"
+      - "traefik.http.routers.kratos-health.entrypoints=websecure"
+      - "traefik.http.routers.kratos-health.tls=true"
+      - "traefik.http.routers.kratos-health.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.kratos-health.service=kratos-public"
+      - "traefik.http.routers.kratos-health.middlewares=kratos-health-rewrite,oneauth-security"
+
+      - "traefik.http.routers.kratos-admin.rule=Host(`one-auth.inside.h2os.cloud`) && PathPrefix(`/kratos/`)"
+      - "traefik.http.routers.kratos-admin.entrypoints=websecure"
+      - "traefik.http.routers.kratos-admin.tls=true"
+      - "traefik.http.routers.kratos-admin.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.kratos-admin.service=kratos-admin"
+      - "traefik.http.routers.kratos-admin.middlewares=kratos-admin-strip,oneauth-security"
+
+      - "traefik.http.middlewares.oneauth-cors.headers.accessControlAllowOriginList=https://one-auth.h2os.cloud"
+      - "traefik.http.middlewares.oneauth-cors.headers.accessControlAllowMethods=GET,POST,PUT,PATCH,DELETE,OPTIONS"
+      - "traefik.http.middlewares.oneauth-cors.headers.accessControlAllowHeaders=Authorization,Content-Type,Cookie,X-Requested-With"
+      - "traefik.http.middlewares.oneauth-cors.headers.accessControlAllowCredentials=true"
+      - "traefik.http.middlewares.oneauth-cors.headers.accessControlMaxAge=1728000"
+      - "traefik.http.middlewares.oneauth-cors.headers.addVaryHeader=true"
+
+      - "traefik.http.middlewares.kratos-health-rewrite.replacepath.path=/health/"
+      - "traefik.http.middlewares.kratos-admin-strip.stripprefix.prefixes=/kratos"
+    deploy:
+      resources:
+        limits:
+          cpus: '1'
+          memory: 1G
+        reservations:
+          cpus: '0.25'
+          memory: 256M
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:4433/health/ready || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "50m"
+        max-file: "7"
+
+  # Ory Hydra - OAuth2 Server（迁移）
+  hydra-migrate:
+    image: ${HYDRA_IMAGE:-registry.synnovator.com/oryd/hydra:v25.4.0}
+    container_name: oneauth-prod-hydra-migrate
+    restart: on-failure
+    environment:
+      DSN: ${HYDRA_DSN}
+    volumes:
+      - ./config/hydra:/etc/config/hydra:ro
+    command: migrate sql -e --yes --config /etc/config/hydra/hydra.yml
+    networks:
+      - oneauth-net
+    # 支持 Linux 环境访问宿主机 PostgreSQL
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # Ory Hydra - OAuth2 Server（主服务）
+  hydra:
+    image: ${HYDRA_IMAGE:-registry.synnovator.com/oryd/hydra:v25.4.0}
+    container_name: oneauth-prod-hydra
+    restart: always
+    # 不在宿主机暴露端口，由 Traefik 通过 traefik-network 访问
+    environment:
+      DSN: ${HYDRA_DSN}
+      # Hydra secrets (Hydra env override: SECRETS_<KEY>_<INDEX>)
+      SECRETS_SYSTEM_0: ${HYDRA_SECRET_SYSTEM}
+      SECRETS_COOKIE_0: ${HYDRA_SECRET_COOKIE}
+      # 注意：Hydra 使用 "warn" 而非 "warning"，配置文件中已设置
+      OAUTH2_EXPOSE_INTERNAL_ERRORS: "false"
+      # 生产环境安全配置
+      SERVE_TLS_ENABLED: "false"
+    volumes:
+      - ./config/hydra:/etc/config/hydra:ro
+    command: serve all --config /etc/config/hydra/hydra.yml
+    depends_on:
+      - hydra-migrate
+    networks:
+      - oneauth-net
+      - traefik-network
+    # 支持 Linux 环境访问宿主机 PostgreSQL
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    labels:
+      # Traefik 标签 - Hydra Public API (通过 OneAuth 代理)
+      - "traefik.enable=true"
+      - "traefik.docker.network=traefik-network"
+
+      # Hydra Public (4444) - 通过 OneAuth 代理访问，不直接暴露
+      - "traefik.http.services.hydra-public.loadbalancer.server.port=4444"
+      - "traefik.http.services.hydra-admin.loadbalancer.server.port=4445"
+
+      - "traefik.http.routers.hydra-health.rule=Host(`one-auth.h2os.cloud`) && Path(`/hydra/health/`)"
+      - "traefik.http.routers.hydra-health.entrypoints=websecure"
+      - "traefik.http.routers.hydra-health.tls=true"
+      - "traefik.http.routers.hydra-health.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.hydra-health.service=hydra-public"
+      - "traefik.http.routers.hydra-health.middlewares=hydra-health-rewrite,oneauth-security"
+
+      - "traefik.http.routers.hydra-admin.rule=Host(`one-auth.inside.h2os.cloud`) && PathPrefix(`/hydra/`)"
+      - "traefik.http.routers.hydra-admin.entrypoints=websecure"
+      - "traefik.http.routers.hydra-admin.tls=true"
+      - "traefik.http.routers.hydra-admin.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.hydra-admin.service=hydra-admin"
+      - "traefik.http.routers.hydra-admin.middlewares=hydra-admin-strip,oneauth-security"
+
+      - "traefik.http.middlewares.hydra-health-rewrite.replacepath.path=/health/"
+      - "traefik.http.middlewares.hydra-admin-strip.stripprefix.prefixes=/hydra"
+    deploy:
+      resources:
+        limits:
+          cpus: '1'
+          memory: 1G
+        reservations:
+          cpus: '0.25'
+          memory: 256M
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:4444/health/ready || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "50m"
+        max-file: "7"
+
+  # OneAuth 服务
+  oneauth:
+    image: ${ONEAUTH_IMAGE}
+    container_name: oneauth-prod
+    restart: always
+    # 不在宿主机暴露端口，由 Traefik 通过 traefik-network 访问
+    volumes:
+      - ./config:/app/config:ro
+      # OIDC dynamic provider renderer 需要可写的 kratos config 目录
+      # template (kratos.yml.tmpl) 在这里读, 输出 (kratos.yml) 也写在这里
+      # kratos service 也挂同一 host 目录(:ro) 形成 OneAuth 写 → kratos watcherx 热加载
+      - ./config/kratos:/etc/config/kratos
+
+    labels:
+      # Traefik 路由配置 - one-auth.h2os.cloud
+      - "traefik.enable=true"
+      - "traefik.docker.network=traefik-network"
+
+      # HTTP Router - 重定向到 HTTPS
+      - "traefik.http.routers.oneauth-http.rule=Host(`one-auth.h2os.cloud`)"
+      - "traefik.http.routers.oneauth-http.entrypoints=web"
+      - "traefik.http.routers.oneauth-http.middlewares=https-redirect"
+      - "traefik.http.routers.oneauth-http.service=oneauth-web"
+      - "traefik.http.routers.oneauth-admin-http.rule=Host(`one-auth.inside.h2os.cloud`)"
+      - "traefik.http.routers.oneauth-admin-http.entrypoints=web"
+      - "traefik.http.routers.oneauth-admin-http.middlewares=https-redirect"
+      - "traefik.http.routers.oneauth-admin-http.service=oneauth-web"
+
+      # HTTPS Router - 主路由
+      - "traefik.http.routers.oneauth-https.rule=Host(`one-auth.h2os.cloud`)"
+      - "traefik.http.routers.oneauth-https.entrypoints=websecure"
+      - "traefik.http.routers.oneauth-https.tls=true"
+      - "traefik.http.routers.oneauth-https.tls.certresolver=letsencrypt"
+
+      # Service - Web 端口 (80)
+      - "traefik.http.services.oneauth-web.loadbalancer.server.port=80"
+      - "traefik.http.routers.oneauth-https.service=oneauth-web"
+      - "traefik.http.services.oneauth-api.loadbalancer.server.port=8080"
+
+      # Middleware - HTTPS 重定向
+      - "traefik.http.middlewares.https-redirect.redirectscheme.scheme=https"
+      - "traefik.http.middlewares.https-redirect.redirectscheme.permanent=true"
+
+      # Security Headers (可选但推荐)
+      - "traefik.http.middlewares.oneauth-security.headers.sslredirect=true"
+      - "traefik.http.middlewares.oneauth-security.headers.stsSeconds=315360000"
+      - "traefik.http.middlewares.oneauth-security.headers.stsIncludeSubdomains=true"
+      - "traefik.http.middlewares.oneauth-security.headers.stsPreload=true"
+      - "traefik.http.middlewares.oneauth-security.headers.forceSTSHeader=true"
+      - "traefik.http.middlewares.oneauth-security.headers.frameDeny=true"
+      - "traefik.http.middlewares.oneauth-security.headers.contentTypeNosniff=true"
+      - "traefik.http.middlewares.oneauth-security.headers.browserXssFilter=true"
+      - "traefik.http.routers.oneauth-https.middlewares=oneauth-security"
+
+      # /self-service/* 和 /sessions/* 统一路由到 OneAuth API，不直达 Kratos
+      - "traefik.http.routers.kratos-self-service.rule=Host(`one-auth.h2os.cloud`) && PathPrefix(`/self-service/`)"
+      - "traefik.http.routers.kratos-self-service.entrypoints=websecure"
+      - "traefik.http.routers.kratos-self-service.tls=true"
+      - "traefik.http.routers.kratos-self-service.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.kratos-self-service.service=oneauth-api"
+      - "traefik.http.routers.kratos-self-service.middlewares=oneauth-security"
+
+      - "traefik.http.routers.kratos-sessions.rule=Host(`one-auth.h2os.cloud`) && PathPrefix(`/sessions/`)"
+      - "traefik.http.routers.kratos-sessions.entrypoints=websecure"
+      - "traefik.http.routers.kratos-sessions.tls=true"
+      - "traefik.http.routers.kratos-sessions.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.kratos-sessions.service=oneauth-api"
+      - "traefik.http.routers.kratos-sessions.middlewares=oneauth-security"
+
+      - "traefik.http.routers.oneauth-api.rule=Host(`one-auth.h2os.cloud`) && PathPrefix(`/api/`)"
+      - "traefik.http.routers.oneauth-api.entrypoints=websecure"
+      - "traefik.http.routers.oneauth-api.tls=true"
+      - "traefik.http.routers.oneauth-api.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.oneauth-api.service=oneauth-api"
+      - "traefik.http.routers.oneauth-api.middlewares=oneauth-security"
+
+      # Admin Management API (/admin/api/* → OneAuth API 8080)
+      - "traefik.http.routers.oneauth-admin-api.rule=Host(`one-auth.h2os.cloud`) && PathPrefix(`/admin/api/`)"
+      - "traefik.http.routers.oneauth-admin-api.entrypoints=websecure"
+      - "traefik.http.routers.oneauth-admin-api.tls=true"
+      - "traefik.http.routers.oneauth-admin-api.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.oneauth-admin-api.service=oneauth-api"
+      - "traefik.http.routers.oneauth-admin-api.priority=95"
+      - "traefik.http.routers.oneauth-admin-api.middlewares=oneauth-security"
+
+      # Native OAuth API 路由 (/oauth/ → OneAuth API 8080，区别于 /oauth2/ → Hydra)
+      # 覆盖: /oauth/token/verify, /oauth/native/cli, /oauth/native/wechat, /oauth/native/session
+      - "traefik.http.routers.oneauth-oauth-native.rule=Host(`one-auth.h2os.cloud`) && PathPrefix(`/oauth/`)"
+      - "traefik.http.routers.oneauth-oauth-native.entrypoints=websecure"
+      - "traefik.http.routers.oneauth-oauth-native.tls=true"
+      - "traefik.http.routers.oneauth-oauth-native.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.oneauth-oauth-native.service=oneauth-api"
+      - "traefik.http.routers.oneauth-oauth-native.priority=90"
+      - "traefik.http.routers.oneauth-oauth-native.middlewares=oneauth-security"
+
+      - "traefik.http.routers.oneauth-health.rule=Host(`one-auth.h2os.cloud`) && Path(`/health`)"
+      - "traefik.http.routers.oneauth-health.entrypoints=websecure"
+      - "traefik.http.routers.oneauth-health.tls=true"
+      - "traefik.http.routers.oneauth-health.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.oneauth-health.service=oneauth-api"
+      - "traefik.http.routers.oneauth-health.middlewares=oneauth-security"
+
+      - "traefik.http.routers.oneauth-admin-health.rule=Host(`one-auth.inside.h2os.cloud`) && Path(`/health`)"
+      - "traefik.http.routers.oneauth-admin-health.entrypoints=websecure"
+      - "traefik.http.routers.oneauth-admin-health.tls=true"
+      - "traefik.http.routers.oneauth-admin-health.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.oneauth-admin-health.service=oneauth-api"
+      - "traefik.http.routers.oneauth-admin-health.middlewares=oneauth-security"
+
+      # OAuth2/OIDC 路由 → OneAuth API（不直达 Hydra，由 OneAuth API 内部代理）
+      - "traefik.http.routers.oneauth-oauth2.rule=Host(`one-auth.h2os.cloud`) && (PathPrefix(`/oauth2`) || PathPrefix(`/.well-known/`) || Path(`/userinfo`))"
+      - "traefik.http.routers.oneauth-oauth2.entrypoints=websecure"
+      - "traefik.http.routers.oneauth-oauth2.tls=true"
+      - "traefik.http.routers.oneauth-oauth2.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.oneauth-oauth2.service=oneauth-api"
+      - "traefik.http.routers.oneauth-oauth2.priority=100"
+      - "traefik.http.routers.oneauth-oauth2.middlewares=oneauth-security"
+
+    environment:
+      # 服务端口
+      API_ADDR: ":8080"
+      WEB_ADDR: ":80"
+
+      # （可选）OneAuth 业务数据库连接（审计日志）
+      ONEAUTH_DSN: ${ONEAUTH_DSN:-}
+
+      # OIDC dynamic provider 加密密钥（必须配置才能启用 admin UI 管理第三方登录）
+      # 生成: openssl rand -base64 32
+      # ⚠️ 一旦设置不能更改，否则 DB 里已加密的 client_secret 无法解密
+      ONEAUTH_PROVIDER_KEK: ${ONEAUTH_PROVIDER_KEK:-}
+
+      # OIDC dynamic provider renderer 模板/输出路径(容器内视角)
+      # 与上面 volumes 段的 ./config/kratos:/etc/config/kratos 配套
+      ONEAUTH_KRATOS_TEMPLATE_PATH: /etc/config/kratos/kratos.yml.tmpl
+      ONEAUTH_KRATOS_CONFIG_PATH: /etc/config/kratos/kratos.yml
+
+      # Kratos 配置（容器内部通信，使用服务名）
+      KRATOS_PUBLIC_URL: http://kratos:4433
+      KRATOS_ADMIN_URL: http://kratos:4434
+      KRATOS_COURIER_API_KEY: ${KRATOS_COURIER_API_KEY:-internal-kratos-courier-key-please-change}
+
+      # Hydra 配置（容器内部通信）
+      HYDRA_PUBLIC_URL: http://hydra:4444
+      HYDRA_ADMIN_URL: http://hydra:4445
+      HYDRA_ADMIN_TOKEN: ${HYDRA_ADMIN_TOKEN:-}
+      HYDRA_ADMIN_CLIENT_ID: ${HYDRA_ADMIN_CLIENT_ID:-oneauth-admin}
+      HYDRA_ADMIN_CLIENT_SECRET: ${HYDRA_ADMIN_CLIENT_SECRET:-please-change-in-production}
+      HYDRA_ADMIN_SCOPE: ${HYDRA_ADMIN_SCOPE:-hydra.admin}
+
+      # WeChat 网站登录配置（需在 .env 中配置）
+      WECHAT_APP_ID: ${WECHAT_APP_ID}
+      WECHAT_APP_SECRET: ${WECHAT_APP_SECRET}
+      WECHAT_REDIRECT_URL: ${WECHAT_REDIRECT_URL:-https://one-auth.h2os.cloud/wechat/callback}
+
+      # WeChat 小程序配置
+      WECHAT_MINI_APP_ID: ${WECHAT_MINI_APP_ID}
+      WECHAT_MINI_APP_SECRET: ${WECHAT_MINI_APP_SECRET}
+
+      # Native OAuth 代理配置
+      NATIVE_OAUTH_CLIENT_ID: ${NATIVE_OAUTH_CLIENT_ID:-oneauth-wechat-mini}
+      NATIVE_OAUTH_REDIRECT_URI: ${NATIVE_OAUTH_REDIRECT_URI:-https://one-auth.h2os.cloud/oauth/native/callback}
+      NATIVE_OAUTH_SCOPE: ${NATIVE_OAUTH_SCOPE:-openid profile offline}
+      NATIVE_OAUTH_REMEMBER_FOR: ${NATIVE_OAUTH_REMEMBER_FOR:-3600}
+      NATIVE_OAUTH_HYDRA_URL: ${NATIVE_OAUTH_HYDRA_URL:-https://one-auth.h2os.cloud}
+
+      # Token Introspection
+      TOKEN_INTROSPECTION_ENABLED: ${TOKEN_INTROSPECTION_ENABLED:-true}
+
+      # Web 服务器反向代理配置
+      API_PROXY_URL: ${API_PROXY_URL:-http://localhost:8080}
+      KRATOS_PROXY_URL: ${KRATOS_PROXY_URL:-http://kratos:4433}
+
+      # SMS 短信配置（阿里云）
+      # 日志配置
+      LOG_LEVEL: ${LOG_LEVEL:-warning}
+
+      # 环境标识
+      ENV: production
+
+      # SMS 短信配置（阿里云）
+      SMS_PROVIDER: ${SMS_PROVIDER:-aliyun}
+      SMS_ACCESS_KEY_ID: ${SMS_ACCESS_KEY_ID}
+      SMS_ACCESS_KEY_SECRET: ${SMS_ACCESS_KEY_SECRET}
+      SMS_SIGN_NAME: ${SMS_SIGN_NAME}
+      SMS_TEMPLATE_CODE: ${SMS_TEMPLATE_CODE}
+      SMS_CODE_LENGTH: ${SMS_CODE_LENGTH:-6}
+      SMS_CODE_EXPIRATION: ${SMS_CODE_EXPIRATION:-300}
+      SMS_RATE_LIMIT_PER_HOUR: ${SMS_RATE_LIMIT_PER_HOUR:-10}
+      ALIYUN_SMS_ENDPOINT: ${ALIYUN_SMS_ENDPOINT:-dysmsapi.aliyuncs.com}
+
+      # 外部访问 URL（用于生成用户可访问链接）
+      PUBLIC_URL: ${PUBLIC_URL:-https://one-auth.h2os.cloud}
+
+      # 可选安全配置（留给反向代理处理 TLS / CORS）
+      # CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS}
+      # SESSION_SECRET: ${SESSION_SECRET}
+    depends_on:
+      kratos:
+        condition: service_healthy
+      hydra:
+        condition: service_healthy
+    networks:
+      - oneauth-net
+      - traefik-network
+    # 支持 Linux 环境访问宿主机 PostgreSQL
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    deploy:
+      resources:
+        limits:
+          cpus: '2'
+          memory: 1G
+        reservations:
+          cpus: '0.5'
+          memory: 512M
+      update_config:
+        parallelism: 1
+        delay: 10s
+        order: start-first
+      restart_policy:
+        condition: on-failure
+        delay: 5s
+        max_attempts: 3
+        window: 120s
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:8080/health || exit 1"]
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "100m"
+        max-file: "10"
+
+  # mihomo 代理（解决国内服务器访问 GitHub/Google 超时问题）
+  mihomo:
+    image: ${MIHOMO_IMAGE:-registry.synnovator.com/metacubex/mihomo:latest}
+    container_name: oneauth-prod-mihomo
+    restart: always
+    environment:
+      PROXY_SUB_URL: ${PROXY_SUB_URL}
+      PROXY_SUB_INTERVAL: ${PROXY_SUB_INTERVAL:-86400}
+    volumes:
+      - ./config/mihomo:/etc/mihomo:ro
+      - mihomo-data:/root/.config/mihomo
+    entrypoint: ["/bin/sh", "-c",
+      "awk '{while(i=index($$0,\"__PROXY_SUB_URL__\"))$$0=substr($$0,1,i-1)ENVIRON[\"PROXY_SUB_URL\"]substr($$0,i+17);while(i=index($$0,\"__PROXY_SUB_INTERVAL__\"))$$0=substr($$0,1,i-1)ENVIRON[\"PROXY_SUB_INTERVAL\"]substr($$0,i+22)}1' /etc/mihomo/config.template.yaml > /root/.config/mihomo/config.yaml && exec /mihomo -d /root/.config/mihomo"]
+    networks:
+      - oneauth-net
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 128M
+        reservations:
+          memory: 64M
+    healthcheck:
+      test: ["CMD-SHELL", "wget -T 3 -q -O /dev/null http://127.0.0.1:7890 || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  # OneAuth / Kratos / Hydra 内部通信网络
+  oneauth-net:
+    driver: bridge
+
+  # 与已有 Traefik 部署共享的外部网络
+  # 需在宿主机上预先创建：docker network create traefik-network
+  traefik-network:
+    external: true
+
+volumes:
+  mihomo-data:
+
+# ============================================
+# Traefik 配置说明
+# ============================================
+#
+# 本配置文件适用于已有 Traefik 部署的生产环境
+#
+# ## 前置要求
+#
+# 1. Traefik 已部署并运行
+# 2. 已创建外部网络: docker network create traefik-network
+# 3. Traefik 配置了以下 entrypoints:
+#    - web (HTTP, 端口 80)
+#    - websecure (HTTPS, 端口 443)
+# 4. Traefik 配置了 Let's Encrypt 证书resolver (名称: letsencrypt)
+#
+# ## Traefik 静态配置示例 (traefik.yml)
+#
+# ```yaml
+# entryPoints:
+#   web:
+#     address: ":80"
+#     http:
+#       redirections:
+#         entryPoint:
+#           to: websecure
+#           scheme: https
+#
+#   websecure:
+#     address: ":443"
+#     http:
+#       tls:
+#         certResolver: letsencrypt
+#
+# certificatesResolvers:
+#   letsencrypt:
+#     acme:
+#       email: your-email@example.com
+#       storage: /letsencrypt/acme.json
+#       httpChallenge:
+#         entryPoint: web
+#
+# providers:
+#   docker:
+#     endpoint: "unix:///var/run/docker.sock"
+#     exposedByDefault: false
+#     network: traefik-network
+# ```
+#
+# ## 路由说明
+#
+# 本配置创建以下路由:
+#
+# 1. **OneAuth Web** (主应用)
+#    - 域名: one-auth.h2os.cloud
+#    - 服务端口: 80
+#    - 自动 HTTPS + 安全头
+#
+# 2. **OAuth2/OIDC** (代理到 Hydra)
+#    - 路径: /oauth2/*, /.well-known/*
+#    - 目标: Hydra Public API (4444)
+#    - 优先级: 100 (高于默认路由)
+#
+# ## 部署步骤
+#
+# 1. 确保 Traefik 正常运行:
+#    ```bash
+#    docker ps | grep traefik
+#    ```
+#
+# 2. 确保外部网络存在:
+#    ```bash
+#    docker network ls | grep traefik-network
+#    # 如果不存在，创建：
+#    docker network create traefik-network
+#    ```
+#
+# 3. 配置环境变量:
+#    ```bash
+#    cp .env.template .env
+#    vi .env  # 修改所有配置
+#    ```
+#
+# 4. 启动服务:
+#    ```bash
+#    docker compose -f docker-compose.traefik.yml up -d
+#    ```
+#
+# 5. 验证路由:
+#    ```bash
+#    curl https://one-auth.h2os.cloud/health
+#    curl https://one-auth.h2os.cloud/.well-known/openid-configuration
+#    ```
+#
+# ## 查看 Traefik Dashboard
+#
+# 访问 Traefik Dashboard 查看路由状态:
+# - Routers: oneauth-http, oneauth-https, oneauth-oauth2
+# - Services: oneauth-web, hydra-public
+# - Middlewares: https-redirect, oneauth-security
+#
+# ## 故障排查
+#
+# 1. 检查容器是否在 traefik-network 中:
+#    ```bash
+#    docker network inspect traefik-network
+#    ```
+#
+# 2. 查看 Traefik 日志:
+#    ```bash
+#    docker logs traefik
+#    ```
+#
+# 3. 查看 OneAuth 日志:
+#    ```bash
+#    docker compose -f docker-compose.traefik.yml logs -f oneauth
+#    ```
+#
+# 4. 验证 DNS 解析:
+#    ```bash
+#    nslookup one-auth.h2os.cloud
+#    ```
+#
+# ## 安全建议
+#
+# 1. Admin API 不对外暴露 (Kratos 4434, Hydra 4445)
+# 2. 仅通过 Traefik 访问公开端点
+# 3. 启用 HTTPS 和安全头
+# 4. 配置 IP 白名单 (通过 Traefik middleware)
+# 5. 定期更新 SSL 证书 (Let's Encrypt 自动续期)
+#
+# ============================================

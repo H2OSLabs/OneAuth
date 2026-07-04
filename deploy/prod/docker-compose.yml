@@ -1,0 +1,353 @@
+# OneAuth 生产环境（Nginx 前置代理版）
+# 用途: 生产环境部署，宿主机 Nginx 作为反向代理
+# 特点: 严格的安全配置、资源限制、健康检查、日志管理
+# 注意: 所有端口仅绑定 127.0.0.1，由宿主机 Nginx 统一接入（80/443）
+# 参考 Nginx 配置: nginx/oneauth-prod.conf
+
+services:
+  # 生产环境通常使用外部 PostgreSQL，此处注释掉容器数据库
+  # 如需使用容器数据库，取消注释并配置外部 Volume
+  # postgres:
+  #   image: ${POSTGRES_IMAGE:-registry.synnovator.com/library/postgres:17.4-alpine3.22}
+  #   container_name: oneauth-prod-postgres
+  #   restart: always
+  #   environment:
+  #     POSTGRES_USER: ${POSTGRES_USER}
+  #     POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+  #     POSTGRES_DB: ${POSTGRES_DB}
+  #   volumes:
+  #     - ${POSTGRES_DATA_PATH}:/var/lib/postgresql/data
+  #   networks:
+  #     - oneauth-net
+  #   deploy:
+  #     resources:
+  #       limits:
+  #         cpus: '2'
+  #         memory: 2G
+  #       reservations:
+  #         memory: 1G
+
+  # Ory Kratos - 身份认证
+  kratos-migrate:
+    image: ${KRATOS_IMAGE:-registry.synnovator.com/oryd/kratos:v25.4.0}
+    container_name: oneauth-prod-kratos-migrate
+    restart: on-failure
+    environment:
+      DSN: ${KRATOS_DSN}
+    volumes:
+      - ./config/kratos:/etc/config/kratos:ro
+    command: migrate sql -e --yes --config /etc/config/kratos/kratos.yml
+    networks:
+      - oneauth-net
+    # 支持 Linux 环境访问宿主机 PostgreSQL
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  kratos:
+    image: ${KRATOS_IMAGE:-registry.synnovator.com/oryd/kratos:v25.4.0}
+    container_name: oneauth-prod-kratos
+    restart: always
+    ports:
+      - "127.0.0.1:4433:4433"   # Public API（仅 localhost，由 Nginx 代理健康检查）
+      - "127.0.0.1:4434:4434"   # Admin API（仅 localhost）
+    environment:
+      DSN: ${KRATOS_DSN}
+      LOG_LEVEL: ${LOG_LEVEL:-warning}
+      SERVE_PUBLIC_BASE_URL: ${KRATOS_BASE_URL}
+      SERVE_ADMIN_BASE_URL: ${KRATOS_ADMIN_BASE_URL}
+      # Kratos secrets (Kratos env override: SECRETS_<KEY>_<INDEX>)
+      SECRETS_COOKIE_0: ${KRATOS_SECRET_COOKIE}
+      SECRETS_CIPHER_0: ${KRATOS_SECRET_CIPHER}
+      # OIDC providers — DEPRECATED in M2 (now managed via OneAuth admin UI →
+      # dynamic provider DB → renderer writes kratos.yml). See deploy/prod/
+      # docker-compose.traefik.yml for the full rationale.
+      # SELFSERVICE_METHODS_OIDC_CONFIG_PROVIDERS_0_CLIENT_ID: ${OIDC_GOOGLE_CLIENT_ID:-}
+      # SELFSERVICE_METHODS_OIDC_CONFIG_PROVIDERS_0_CLIENT_SECRET: ${OIDC_GOOGLE_CLIENT_SECRET:-}
+      # SELFSERVICE_METHODS_OIDC_CONFIG_PROVIDERS_1_CLIENT_ID: ${OIDC_GITHUB_CLIENT_ID:-}
+      # SELFSERVICE_METHODS_OIDC_CONFIG_PROVIDERS_1_CLIENT_SECRET: ${OIDC_GITHUB_CLIENT_SECRET:-}
+      # Courier (Kratos env override)
+      COURIER_SMTP_CONNECTION_URI: ${COURIER_SMTP_CONNECTION_URI}
+      COURIER_SMTP_FROM_ADDRESS: ${COURIER_SMTP_FROM_ADDRESS:-developer@h2oslabs.com}
+      COURIER_SMTP_FROM_NAME: ${COURIER_SMTP_FROM_NAME:-H2OS Labs}
+      COURIER_CHANNELS_0_REQUEST_CONFIG_HEADERS_AUTHORIZATION: ${KRATOS_COURIER_API_KEY:-internal-kratos-courier-key-please-change}
+      # HTTP 代理（用于访问 GitHub/Google OIDC 端点）
+      HTTP_PROXY: http://mihomo:7890
+      HTTPS_PROXY: http://mihomo:7890
+      NO_PROXY: localhost,127.0.0.1,kratos,hydra,oneauth-prod,host.docker.internal,*.h2os.cloud,smtp.feishu.cn
+    volumes:
+      - ./config/kratos:/etc/config/kratos:ro
+    command: serve all --config /etc/config/kratos/kratos.yml --watch-courier
+    depends_on:
+      - kratos-migrate
+      - mihomo
+    networks:
+      - oneauth-net
+    # 支持 Linux 环境访问宿主机 PostgreSQL
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    deploy:
+      resources:
+        limits:
+          cpus: '1'
+          memory: 1G
+        reservations:
+          cpus: '0.25'
+          memory: 256M
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:4433/health/ready || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "50m"
+        max-file: "7"
+
+  # Ory Hydra - OAuth2 Server
+  hydra-migrate:
+    image: ${HYDRA_IMAGE:-registry.synnovator.com/oryd/hydra:v25.4.0}
+    container_name: oneauth-prod-hydra-migrate
+    restart: on-failure
+    environment:
+      DSN: ${HYDRA_DSN}
+    volumes:
+      - ./config/hydra:/etc/config/hydra:ro
+    command: migrate sql -e --yes --config /etc/config/hydra/hydra.yml
+    networks:
+      - oneauth-net
+    # 支持 Linux 环境访问宿主机 PostgreSQL
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  hydra:
+    image: ${HYDRA_IMAGE:-registry.synnovator.com/oryd/hydra:v25.4.0}
+    container_name: oneauth-prod-hydra
+    restart: always
+    ports:
+      - "127.0.0.1:4444:4444"   # Public API（仅 localhost，由 Nginx 代理健康检查）
+      - "127.0.0.1:4445:4445"   # Admin API（仅 localhost）
+    environment:
+      DSN: ${HYDRA_DSN}
+      # Hydra secrets (Hydra env override: SECRETS_<KEY>_<INDEX>)
+      SECRETS_SYSTEM_0: ${HYDRA_SECRET_SYSTEM}
+      SECRETS_COOKIE_0: ${HYDRA_SECRET_COOKIE}
+      # 注意：Hydra 使用 "warn" 而非 "warning"，配置文件中已设置
+      OAUTH2_EXPOSE_INTERNAL_ERRORS: "false"
+      # 生产环境安全配置
+      SERVE_TLS_ENABLED: "false"  # 如果在 Hydra 层启用 TLS，设置为 true
+    volumes:
+      - ./config/hydra:/etc/config/hydra:ro
+    command: serve all --config /etc/config/hydra/hydra.yml
+    depends_on:
+      - hydra-migrate
+    networks:
+      - oneauth-net
+    # 支持 Linux 环境访问宿主机 PostgreSQL
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    deploy:
+      resources:
+        limits:
+          cpus: '1'
+          memory: 1G
+        reservations:
+          cpus: '0.25'
+          memory: 256M
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:4444/health/ready || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "50m"
+        max-file: "7"
+
+  # OneAuth 服务
+  oneauth:
+    image: ${ONEAUTH_IMAGE}
+    container_name: oneauth-prod
+    restart: always
+    ports:
+      - "127.0.0.1:${ONEAUTH_API_PORT:-8080}:8080"  # API（仅 localhost）
+      - "127.0.0.1:${ONEAUTH_WEB_PORT:-8081}:80"    # Web UI（仅 localhost，默认 8081 避免与 Nginx 冲突）
+    volumes:
+      - ./config:/app/config:ro
+      # OIDC dynamic provider renderer 需要可写的 kratos config 目录
+      - ./config/kratos:/etc/config/kratos
+    environment:
+      # 服务端口
+      API_ADDR: ":8080"
+      WEB_ADDR: ":80"
+
+      # （可选）OneAuth 业务数据库连接（审计日志）
+      ONEAUTH_DSN: ${ONEAUTH_DSN:-}
+
+      # OIDC dynamic provider 加密密钥（必须配置才能启用 admin UI 管理第三方登录）
+      # 生成: openssl rand -base64 32
+      # ⚠️ 一旦设置不能更改，否则 DB 里已加密的 client_secret 无法解密
+      ONEAUTH_PROVIDER_KEK: ${ONEAUTH_PROVIDER_KEK:-}
+
+      # OIDC dynamic provider renderer 模板/输出路径(容器内视角)
+      ONEAUTH_KRATOS_TEMPLATE_PATH: /etc/config/kratos/kratos.yml.tmpl
+      ONEAUTH_KRATOS_CONFIG_PATH: /etc/config/kratos/kratos.yml
+
+      # Kratos 配置（容器内部通信，使用容器名）
+      KRATOS_PUBLIC_URL: http://kratos:4433
+      KRATOS_ADMIN_URL: http://kratos:4434
+      KRATOS_COURIER_API_KEY: ${KRATOS_COURIER_API_KEY:-internal-kratos-courier-key-please-change}
+
+      # Hydra 配置（容器内部通信）
+      HYDRA_PUBLIC_URL: http://hydra:4444
+      HYDRA_ADMIN_URL: http://hydra:4445
+      HYDRA_ADMIN_TOKEN: ${HYDRA_ADMIN_TOKEN:-}
+      HYDRA_ADMIN_CLIENT_ID: ${HYDRA_ADMIN_CLIENT_ID:-oneauth-admin}
+      HYDRA_ADMIN_CLIENT_SECRET: ${HYDRA_ADMIN_CLIENT_SECRET:-please-change-in-production}
+      HYDRA_ADMIN_SCOPE: ${HYDRA_ADMIN_SCOPE:-hydra.admin}
+
+      # WeChat 网站登录配置（需在 .env 中配置）
+      WECHAT_APP_ID: ${WECHAT_APP_ID}
+      WECHAT_APP_SECRET: ${WECHAT_APP_SECRET}
+      WECHAT_REDIRECT_URL: ${WECHAT_REDIRECT_URL:-https://one-auth.h2os.cloud/wechat/callback}
+
+      # WeChat 小程序配置
+      WECHAT_MINI_APP_ID: ${WECHAT_MINI_APP_ID}
+      WECHAT_MINI_APP_SECRET: ${WECHAT_MINI_APP_SECRET}
+
+      # Native OAuth 代理配置
+      NATIVE_OAUTH_CLIENT_ID: ${NATIVE_OAUTH_CLIENT_ID:-oneauth-wechat-mini}
+      NATIVE_OAUTH_REDIRECT_URI: ${NATIVE_OAUTH_REDIRECT_URI:-https://one-auth.h2os.cloud/oauth/native/callback}
+      NATIVE_OAUTH_SCOPE: ${NATIVE_OAUTH_SCOPE:-openid profile offline}
+      NATIVE_OAUTH_REMEMBER_FOR: ${NATIVE_OAUTH_REMEMBER_FOR:-3600}
+      NATIVE_OAUTH_HYDRA_URL: ${NATIVE_OAUTH_HYDRA_URL:-https://one-auth.h2os.cloud}
+
+      # Token Introspection
+      TOKEN_INTROSPECTION_ENABLED: ${TOKEN_INTROSPECTION_ENABLED:-true}
+
+      # Web 服务器反向代理配置
+      API_PROXY_URL: ${API_PROXY_URL:-http://localhost:8080}
+      KRATOS_PROXY_URL: ${KRATOS_PROXY_URL:-http://kratos:4433}
+
+      # SMS 短信配置（阿里云）
+      SMS_PROVIDER: ${SMS_PROVIDER:-aliyun}
+      SMS_ACCESS_KEY_ID: ${SMS_ACCESS_KEY_ID}
+      SMS_ACCESS_KEY_SECRET: ${SMS_ACCESS_KEY_SECRET}
+      SMS_SIGN_NAME: ${SMS_SIGN_NAME}
+      SMS_TEMPLATE_CODE: ${SMS_TEMPLATE_CODE}
+      SMS_CODE_LENGTH: ${SMS_CODE_LENGTH:-6}
+      SMS_CODE_EXPIRATION: ${SMS_CODE_EXPIRATION:-300}
+      SMS_RATE_LIMIT_PER_HOUR: ${SMS_RATE_LIMIT_PER_HOUR:-10}
+      ALIYUN_SMS_ENDPOINT: ${ALIYUN_SMS_ENDPOINT:-dysmsapi.aliyuncs.com}
+
+      # 外部访问 URL（用于生成用户可访问链接）
+      PUBLIC_URL: ${PUBLIC_URL:-https://one-auth.h2os.cloud}
+
+      # 日志配置
+      LOG_LEVEL: ${LOG_LEVEL:-warning}
+
+      # 环境标识
+      ENV: production
+
+      # 安全配置
+      # CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS}
+      # SESSION_SECRET: ${SESSION_SECRET}
+    depends_on:
+      kratos:
+        condition: service_healthy
+      hydra:
+        condition: service_healthy
+    networks:
+      - oneauth-net
+    # 支持 Linux 环境访问宿主机 PostgreSQL
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    deploy:
+      resources:
+        limits:
+          cpus: '2'
+          memory: 1G
+        reservations:
+          cpus: '0.5'
+          memory: 512M
+      # 滚动更新策略
+      update_config:
+        parallelism: 1
+        delay: 10s
+        order: start-first
+      # 重启策略
+      restart_policy:
+        condition: on-failure
+        delay: 5s
+        max_attempts: 3
+        window: 120s
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:8080/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 40s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "100m"
+        max-file: "10"
+
+  # mihomo 代理（解决国内服务器访问 GitHub/Google 超时问题）
+  mihomo:
+    image: ${MIHOMO_IMAGE:-registry.synnovator.com/metacubex/mihomo:latest}
+    container_name: oneauth-prod-mihomo
+    restart: always
+    environment:
+      PROXY_SUB_URL: ${PROXY_SUB_URL}
+      PROXY_SUB_INTERVAL: ${PROXY_SUB_INTERVAL:-86400}
+    volumes:
+      - ./config/mihomo:/etc/mihomo:ro
+      - mihomo-data:/root/.config/mihomo
+    entrypoint: ["/bin/sh", "-c",
+      "awk '{while(i=index($$0,\"__PROXY_SUB_URL__\"))$$0=substr($$0,1,i-1)ENVIRON[\"PROXY_SUB_URL\"]substr($$0,i+17);while(i=index($$0,\"__PROXY_SUB_INTERVAL__\"))$$0=substr($$0,1,i-1)ENVIRON[\"PROXY_SUB_INTERVAL\"]substr($$0,i+22)}1' /etc/mihomo/config.template.yaml > /root/.config/mihomo/config.yaml && exec /mihomo -d /root/.config/mihomo"]
+    networks:
+      - oneauth-net
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 128M
+        reservations:
+          memory: 64M
+    healthcheck:
+      test: ["CMD-SHELL", "wget -T 3 -q -O /dev/null http://127.0.0.1:7890 || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  oneauth-net:
+    driver: bridge
+
+volumes:
+  mihomo-data:
+#     driver: local
+#     driver_opts:
+#       type: none
+#       o: bind
+#       device: /data/oneauth/postgres

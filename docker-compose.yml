@@ -1,0 +1,120 @@
+version: "3.8"
+
+services:
+  # 可选: PostgreSQL (测试环境使用; 生产可关闭该服务并指向宿主机数据库)
+  postgres:
+    image: registry.synnovator.com/postgres:17-alpine
+    container_name: oneauth-postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: kratos
+      POSTGRES_MULTIPLE_DATABASES: kratos,hydra,oneauth
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    networks:
+      - oneauth-net
+    restart: unless-stopped
+    ports:
+      - "5432:5432"
+
+  # Kratos 迁移 (25.4.0)
+  kratos-migrate:
+    image: registry.synnovator.com/oryd/kratos:v25.4.0
+    container_name: kratos-migrate
+    environment:
+      DSN: ${KRATOS_DSN:-postgres://postgres:postgres@postgres:5432/kratos?sslmode=disable}
+    volumes:
+      - ./kratos:/etc/config/kratos
+    command: migrate sql -e --yes --config /etc/config/kratos/kratos.yml
+    networks:
+      - oneauth-net
+    depends_on:
+      - postgres
+    restart: on-failure
+
+  # Kratos 主服务 (25.4.0)
+  kratos:
+    image: registry.synnovator.com/oryd/kratos:v25.4.0
+    container_name: kratos
+    ports:
+      - "4433:4433"  # Public API
+      - "4434:4434"  # Admin API
+    environment:
+      DSN: ${KRATOS_DSN:-postgres://postgres:postgres@postgres:5432/kratos?sslmode=disable}
+      LOG_LEVEL: info
+    volumes:
+      - ./kratos:/etc/config/kratos
+    command: serve all --config /etc/config/kratos/kratos.yml
+    networks:
+      - oneauth-net
+    depends_on:
+      - kratos-migrate
+    restart: unless-stopped
+
+  # Hydra 迁移 (25.4.0)
+  hydra-migrate:
+    image: registry.synnovator.com/oryd/hydra:v25.4.0
+    container_name: hydra-migrate
+    environment:
+      DSN: ${HYDRA_DSN:-postgres://postgres:postgres@postgres:5432/hydra?sslmode=disable}
+    command: migrate sql -e --yes
+    networks:
+      - oneauth-net
+    depends_on:
+      - postgres
+    restart: on-failure
+
+  # Hydra 主服务 (25.4.0)
+  hydra:
+    image: registry.synnovator.com/oryd/hydra:v25.4.0
+    container_name: hydra
+    ports:
+      - "4444:4444"  # Public
+      - "4445:4445"  # Admin (仅内网访问)
+    environment:
+      DSN: ${HYDRA_DSN:-postgres://postgres:postgres@postgres:5432/hydra?sslmode=disable}
+      LOG_LEVEL: info
+      URLS_SELF_ISSUER: ${HYDRA_URLS_SELF_ISSUER:-http://hydra:4444/}
+      URLS_LOGIN: ${HYDRA_URLS_LOGIN:-http://one-auth:8081/login}
+      URLS_CONSENT: ${HYDRA_URLS_CONSENT:-http://one-auth:8081/consent}
+      URLS_LOGOUT: ${HYDRA_URLS_LOGOUT:-http://one-auth:8081/logout}
+      URLS_ERROR: ${HYDRA_URLS_ERROR:-http://one-auth:8081/error}
+    networks:
+      - oneauth-net
+    depends_on:
+      - hydra-migrate
+    restart: unless-stopped
+
+  # OneAuth 服务 (Go 后端 + 内嵌前端)
+  one-auth:
+    image: registry.synnovator.com/one-auth:${ONE_AUTH_TAG:-latest}
+    container_name: one-auth
+    ports:
+      - "8080:8080"  # API Server
+      - "8081:80"    # Web Server
+    environment:
+      API_ADDR: ":8080"
+      WEB_ADDR: ":80"
+
+      KRATOS_PUBLIC_URL: http://kratos:4433
+      KRATOS_ADMIN_URL: http://kratos:4434
+
+      HYDRA_PUBLIC_URL: http://hydra:4444
+      HYDRA_ADMIN_URL: http://hydra:4445
+
+      ONEAUTH_DSN: ${ONEAUTH_DSN:-postgres://postgres:postgres@postgres:5432/oneauth?sslmode=disable}
+
+    networks:
+      - oneauth-net
+    depends_on:
+      - kratos
+      - hydra
+    restart: unless-stopped
+
+volumes:
+  postgres-data:
+
+networks:
+  oneauth-net:
+    driver: bridge

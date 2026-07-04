@@ -1,0 +1,117 @@
+version: v25.4.0
+
+# 生产环境 Hydra 配置
+# 特点: 严格的安全设置、最小日志、生产级性能优化
+
+# 数据库由环境变量 DSN 指定（必须是外部数据库）
+
+serve:
+  public:
+    port: 4444
+    host: 0.0.0.0
+    cors:
+      enabled: true
+      allowed_origins:
+        - https://one-auth.h2os.cloud
+        - https://synnovator.com
+        - https://www.synnovator.com
+        - https://service.synnovator.com
+      allowed_methods:
+        - POST
+        - GET
+        - PUT
+        - PATCH
+        - DELETE
+        - OPTIONS
+      allowed_headers:
+        - Authorization
+        - Content-Type
+        - Cookie
+        - X-Requested-With
+      exposed_headers:
+        - Content-Type
+        - Set-Cookie
+      allow_credentials: true
+  admin:
+    port: 4445
+    host: 0.0.0.0  # Admin API 需要被其他容器访问
+  cookies:
+    same_site_mode: Lax
+    domain: .h2os.cloud
+
+urls:
+  self:
+    issuer: https://one-auth.h2os.cloud
+  consent: https://one-auth.h2os.cloud/consent
+  login: https://one-auth.h2os.cloud/login
+  logout: https://one-auth.h2os.cloud/logout
+  error: https://one-auth.h2os.cloud/error
+  post_logout_redirect: https://one-auth.h2os.cloud/
+
+secrets:
+  system:
+    - OVERRIDDEN-BY-ENV-SECRETS_SYSTEM_0
+  cookie:
+    - OVERRIDDEN-BY-ENV-SECRETS_COOKIE_0
+
+oidc:
+  subject_identifiers:
+    supported_types:
+      - public
+  dynamic_client_registration:
+    enabled: false  # 生产环境禁用动态客户端注册
+
+oauth2:
+  expose_internal_errors: false  # 生产环境不暴露内部错误
+  pkce:
+    enforced: true  # 生产环境强制 PKCE
+    enforced_for_public_clients: true
+  allowed_top_level_claims:
+    - email
+    - email_verified
+    - name
+    - username
+    - phone
+    - phone_verified
+    - wechat_openid
+    - wechat_unionid
+  mirror_top_level_claims: true
+  hashers:
+    bcrypt:
+      cost: 12  # 生产环境使用更高的 cost
+
+webfinger:
+  oidc_discovery:
+    supported_claims:
+      - email
+      - email_verified
+      - name
+      - username
+      - phone
+      - phone_verified
+      - wechat_openid
+      - wechat_unionid
+    supported_scope:
+      - openid
+      - profile
+      - email
+      - phone
+      - offline_access
+
+ttl:
+  access_token: 1h
+  refresh_token: 720h  # 30 days
+  id_token: 1h
+  auth_code: 10m
+  login_consent_request: 30m
+
+log:
+  level: warn  # 生产环境使用 warn 级别（注意：Hydra 使用 "warn" 而非 "warning"）
+  format: json
+  leak_sensitive_values: false
+
+# 生产环境性能优化
+strategies:
+  access_token: jwt  # 使用 JWT 减少数据库查询
+
+# 注意：PKCE 策略已在上方 oauth2.pkce 配置中设置

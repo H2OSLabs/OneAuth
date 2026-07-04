@@ -1,0 +1,121 @@
+{
+  "$id": "https://h2os.cloud/identity.schema.json",
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "User",
+  "type": "object",
+  "properties": {
+    "traits": {
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "title": "邮箱地址",
+          "minLength": 3,
+          "ory.sh/kratos": {
+            "credentials": {
+              "password": {
+                "identifier": true
+              },
+              "code": {
+                "identifier": true,
+                "via": "email"
+              }
+            },
+            "verification": {
+              "via": "email"
+            },
+            "recovery": {
+              "via": "email"
+            }
+          }
+        },
+        "username": {
+          "type": "string",
+          "title": "用户名",
+          "minLength": 3,
+          "maxLength": 30,
+          "pattern": "^[a-zA-Z0-9._-]+$",
+          "description": "可选的传统用户名，支持字母、数字、点、下划线、连字符，如果填写则可以用于登录",
+          "ory.sh/kratos": {
+            "credentials": {
+              "password": {
+                "identifier": true
+              }
+            }
+          }
+        },
+        "display_name": {
+          "type": "string",
+          "title": "显示名称",
+          "minLength": 1,
+          "maxLength": 50,
+          "description": "用于展示的昵称，可以是任意字符（中文、Emoji等）"
+        },
+        "name": {
+          "type": "object",
+          "properties": {
+            "first": {
+              "type": "string",
+              "title": "名字"
+            },
+            "last": {
+              "type": "string",
+              "title": "姓氏"
+            }
+          }
+        },
+        "phone": {
+          "type": "string",
+          "format": "tel",
+          "title": "手机号",
+          "pattern": "^\\+[1-9]\\d{1,14}$",
+          "ory.sh/kratos": {
+            "credentials": {
+              "password": {
+                "identifier": true
+              },
+              "code": {
+                "identifier": true,
+                "via": "sms"
+              }
+            },
+            "verification": {
+              "via": "sms"
+            },
+            "recovery": {
+              "via": "sms"
+            }
+          }
+        },
+        "avatar": {
+          "type": "string",
+          "title": "头像 URL"
+        },
+        "wechat": {
+          "type": "object",
+          "properties": {
+            "sub": {
+              "type": "string",
+              "title": "微信唯一 ID"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "required": [],
+      "oneOf": [
+        {
+          "required": [
+            "email"
+          ]
+        },
+        {
+          "required": [
+            "phone"
+          ]
+        }
+      ],
+      "additionalProperties": false
+    }
+  }
+}

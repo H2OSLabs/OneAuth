@@ -1,0 +1,227 @@
+task_hints:
+  source_type: ingested
+  source_role: plan
+  source_files:
+    - docs/superpowers/specs/2026-05-06-dynamic-oidc-providers-design.md
+    - docs/superpowers/plans/2026-05-06-dynamic-oidc-providers.md
+  ingested_at: 2026-05-07
+
+  hints:
+    - id: hint-task-1
+      module: crypto-kek
+      title: KEK Crypto Layer
+      file_changes:
+        - action: create
+          path: internal/oidc/crypto/kek.go
+        - action: create
+          path: internal/oidc/crypto/kek_test.go
+      steps:
+        - 写 6 个失败测试 (NewKEK 拒空/坏 base64/错长度;Encrypt/Decrypt 往返;两次 Encrypt 出不同密文;篡改密文解密失败)
+        - 跑测试确认全部失败
+        - 实现 NewKEK + Encrypt(nonce||GCM) + Decrypt(校验长度+认证标签)
+        - 跑测试全部通过
+        - commit
+      non_goals:
+        - KEK 轮换工具
+      test_strategy: 单元测试 (go test) — 6 个 case
+      depends_on: []
+
+    - id: hint-task-2
+      module: providers-repo
+      title: Database Migration + Repository
+      file_changes:
+        - action: modify
+          path: internal/db/postgres.go
+          note: append migrationV2OIDCProviders 常量,migrations slice 新增一项
+        - action: create
+          path: internal/oidc/providers/provider.go
+        - action: create
+          path: internal/oidc/providers/provider_test.go
+      steps:
+        - 在 postgres.go 末尾追加 V2 migration SQL (oidc_providers 表) 并加入 migrations slice
+        - 写 4 个 Repo 测试 (Upsert/Get/Get-NotFound/List 顺序/SetEnabled),依赖本地 postgres,不可达自动 skip
+        - 跑测试确认失败 (Provider/NewRepo/ErrNotFound 未定义)
+        - 实现 Provider 类型 + KnownIDs/IsKnownID + ErrNotFound + Repo (Upsert/Get/List/SetEnabled/Count)
+        - 跑测试 (有 DB 全过,无 DB 全 skip)
+        - 跑 ./internal/db/... 验证迁移没破坏现有
+        - commit
+      test_strategy: 单元测试 + 集成测试 (与本地 Postgres);CI 应保证 Postgres 可用
+      depends_on: []
+
+    - id: hint-task-3
+      module: config-renderer
+      title: Kratos Renderer
+      file_changes:
+        - action: create
+          path: internal/oidc/renderer/renderer.go
+        - action: create
+          path: internal/oidc/renderer/renderer_test.go
+        - action: modify
+          path: go.mod
+          note: go get gopkg.in/yaml.v3 提升为 direct dep
+        - action: modify
+          path: go.sum
+      steps:
+        - go get gopkg.in/yaml.v3
+        - 写 3 个测试 (启用 provider 替换占位符;空 DB 留空;单行解密失败跳过该 provider 不阻塞)
+        - 跑测试确认失败 (NewKratosRenderer/KratosRendererConfig 未定义)
+        - 实现 ConfigRenderer 接口 + ProviderLister + KratosRenderer (catalog 硬编码 mapper_url/scope/requested_claims) + substitutePlaceholder + atomicWrite (Windows 需先删)
+        - 跑测试全过
+        - commit
+      test_strategy: 单元测试 — 用 stubRepo + tempdir + 真 KEK 加密;无外部依赖
+      depends_on: [crypto-kek, providers-repo]
+
+    - id: hint-task-4
+      module: providers-seed
+      title: Bootstrap Seeder
+      file_changes:
+        - action: create
+          path: internal/oidc/providers/seed.go
+        - action: create
+          path: internal/oidc/providers/seed_test.go
+      steps:
+        - 写 4 个测试 (YAML 提取忽略 OVERRIDDEN-BY-ENV;YAML 优先;env_override 兜底;wechat_legacy_env 兜底)
+        - 跑测试确认失败 (ExtractFromYAML/DiscoverSeedSources/SeedSource 未定义)
+        - 实现 ExtractFromYAML (yaml.v3 解析,跳占位符) + DiscoverSeedSources (3 级优先链) + SeedIfEmpty (Count==0 时执行,日志告知 source)
+        - 跑测试全过
+        - commit
+      test_strategy: 单元测试 — t.TempDir + t.Setenv;不依赖 DB
+      depends_on: [crypto-kek, providers-repo]
+
+    - id: hint-task-5
+      module: audit-actions
+      title: Audit Action Constants
+      file_changes:
+        - action: modify
+          path: internal/audit/models.go
+          note: 在 ScopeDelete 后新增 ProviderUpdate / ProviderToggle / ProviderSecretSet
+      steps:
+        - 在 known actions 区块加 3 个常量
+        - go build ./internal/audit/... 验证
+        - commit
+      test_strategy: 编译通过即可,无新增运行时行为
+      depends_on: []
+
+    - id: hint-task-6
+      module: server-wiring
+      title: APIServer Wiring
+      file_changes:
+        - action: modify
+          path: internal/config/config.go
+          note: 加 ProviderKEK / KratosTemplatePath / KratosConfigPath 字段;Validate 必填 KEK
+        - action: modify
+          path: internal/server/api.go
+          note: APIServer 加 providerRepo / providerKEK / providerRenderer 字段;构造器装配 + 启动 SeedIfEmpty + 初次 Render
+      steps:
+        - grep "type APIServer" 定位结构定义文件
+        - Config 加 3 字段 + Load + Validate 强校验 KEK
+        - APIServer 加 3 字段 + 构造器内装配 (NewKEK 失败即 return error;调用 SeedIfEmpty 然后 Render)
+        - go build ./... 验证
+        - commit
+      test_strategy: 暂无单元测试 — 集成路径在 Task 7/8 之后端到端验证
+      depends_on: [crypto-kek, providers-repo, providers-seed, config-renderer]
+
+    - id: hint-task-7
+      module: admin-api
+      title: Admin API Handlers
+      file_changes:
+        - action: modify
+          path: internal/server/admin.go
+          note: maskSecret 工具 + 3 handlers + registerAdminRoutes 加路由
+      steps:
+        - 加 maskSecret(s string) string 工具
+        - 加 handleAdminListProviders (永远返 3 slot,decryption_ok 标记)
+        - 加 handleAdminUpdateProvider (PUT;空 secret 在更新时不动/插入时报 400;失败回滚 DB)
+        - 加 handleAdminToggleProvider (PATCH;未配置时 400;失败回滚)
+        - registerAdminRoutes 内挂 /admin/api/providers + /admin/api/providers/:id (含 /toggle 子路径分发)
+        - go build ./... 验证
+        - 手工 curl 冒烟 (登录后 /admin/api/providers)
+        - commit
+      test_strategy: 手工 curl 冒烟为主;handler 单元测试受 APIServer 巨型构造器制约,延后
+      depends_on: [server-wiring, audit-actions]
+
+    - id: hint-task-8
+      module: kratos-templates
+      title: Kratos Templates (3 environments)
+      file_changes:
+        - action: create
+          path: kratos/kratos.local.yml.tmpl
+        - action: create
+          path: deploy/test/config/kratos/kratos.yml.tmpl
+        - action: create
+          path: deploy/prod/config/kratos/kratos.yml.tmpl
+      steps:
+        - cp kratos/kratos.local.yml kratos.local.yml.tmpl,保留 providers: 行,把下面的列表项替换为 # ONEAUTH:OIDC_PROVIDERS (列对齐 +2 indent)
+        - 同样处理 test 和 prod (prod 当前无 wechat,占位符放在 google/github 之后)
+        - 启动服务,diff -u 验证 rendered 输出与原 yaml 在 providers 块语义等价
+        - commit
+      test_strategy: 端到端 — diff 验证 rendered 文件与原始 yaml 的 providers 字段相同
+      depends_on: [config-renderer]
+
+    - id: hint-task-9
+      module: web-service
+      title: Frontend Service Module
+      file_changes:
+        - action: modify
+          path: web/src/services/admin.ts
+          note: 新增 OIDCProvider 类型 + listProviders / updateProvider / toggleProvider
+      steps:
+        - 加类型定义和 3 个函数 (axios api 实例已存在)
+        - npx tsc --noEmit 验证
+        - commit
+      test_strategy: TS 类型检查 (tsc --noEmit)
+      depends_on: [admin-api]
+
+    - id: hint-task-10
+      module: web-page
+      title: Providers Admin Page
+      file_changes:
+        - action: create
+          path: web/src/pages/Admin/Providers/index.tsx
+        - action: create
+          path: web/src/pages/Admin/Providers/EditModal.tsx
+      steps:
+        - 写 EditModal (insert/edit 两种模式;decryption_ok=false 红色 banner;空 secret 在 edit 时允许、insert 时必填)
+        - 写 ProvidersPage (3 张卡片 Row/Col;configured/未配置/损坏 三态 Tag;Switch 启停;Edit 按钮)
+        - npx tsc --noEmit 验证
+        - commit
+      test_strategy: TS 类型检查 + Task 11 完成后浏览器冒烟
+      depends_on: [web-service]
+
+    - id: hint-task-11
+      module: web-routing
+      title: Routing + Sidebar Nav
+      file_changes:
+        - action: modify
+          path: web/src/router.tsx
+          note: import ProvidersPage;加 path: providers 路由
+        - action: modify
+          path: web/src/pages/Admin/index.tsx
+          note: 侧边栏 menu items 加"第三方登录"
+      steps:
+        - router.tsx 加 import 和路由
+        - Admin index.tsx 侧边栏加 menu item (key /admin/providers)
+        - npm run dev 浏览器冒烟 (6 项 checklist)
+        - 验证 kratos.yml 自动 reload (查 Kratos logs)
+        - commit
+      test_strategy: 浏览器手动冒烟 — 6 项 checklist (列表/编辑/空 secret 保留/新 secret 更新/Switch/刷新)
+      depends_on: [web-page]
+
+    - id: hint-task-12
+      module: docs-env
+      title: Documentation + .env.local
+      file_changes:
+        - action: modify
+          path: .env.local
+          note: 加 ONEAUTH_PROVIDER_KEK / 模板路径 / 可选 ONEAUTH_SEED_*
+        - action: create
+          path: docs/DYNAMIC_OIDC_PROVIDERS.md
+      steps:
+        - .env.local 加 OIDC 动态配置区段 (KEK 生成命令注释)
+        - 写 docs/DYNAMIC_OIDC_PROVIDERS.md (一次性设置 + 首次启动 + 日常用法 + 失败模式表 + 限制)
+        - commit
+      test_strategy: 文档审阅;无运行时测试
+      depends_on: [admin-api, web-routing]
+
+  total_hints: 12
+  estimated_total_effort_days: 2.5

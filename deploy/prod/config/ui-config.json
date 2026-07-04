@@ -1,0 +1,52 @@
+{
+    "synnovator-web": {
+        "theme": "synnovator",
+        "ui": {
+            "title": "Synnovator",
+            "logo_url": "",
+            "theme_color": "#BBFD3B",
+            "background_image": ""
+        },
+        "features": {
+            "login_methods": [
+                "password",
+                "phone"
+            ],
+            "enable_social": false,
+            "default_method": "phone",
+            "register_verify_method": "phone",
+            "register_confirm_password": false,
+            "register_require_username": false,
+            "register_require_name": false,
+            "show_register_link": true,
+            "show_forgot_password_link": true,
+            "terms_url": "https://synnovator.com/terms",
+            "privacy_url": "https://synnovator.com/privacy"
+        }
+    },
+    "default": {
+        "theme": "default",
+        "ui": {
+            "title": "OneAuth",
+            "logo_url": "",
+            "theme_color": "#1677ff"
+        },
+        "features": {
+            "login_methods": [
+                "password",
+                "phone",
+                "email"
+            ],
+            "enable_social": true,
+            "default_method": "password",
+            "register_verify_method": "both",
+            "register_confirm_password": true,
+            "register_require_username": true,
+            "register_require_name": true,
+            "show_register_link": true,
+            "show_forgot_password_link": true,
+            "terms_url": "",
+            "privacy_url": ""
+        }
+    }
+}

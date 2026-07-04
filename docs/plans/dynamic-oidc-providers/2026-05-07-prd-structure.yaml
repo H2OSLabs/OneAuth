@@ -1,0 +1,163 @@
+prd_structure:
+  source_type: ingested
+  source_role: design-spec
+  source_files:
+    - docs/superpowers/specs/2026-05-06-dynamic-oidc-providers-design.md
+    - docs/superpowers/plans/2026-05-06-dynamic-oidc-providers.md
+  ingested_at: 2026-05-07
+  scope_label: A+
+  goal: |
+    Allow admins to manage Google / GitHub / WeChat OIDC provider credentials
+    (client_id / client_secret / enabled) through the OneAuth admin UI without
+    restarting Kratos.
+
+  modules:
+    - id: crypto-kek
+      name: KEK 加密层
+      description: AES-256-GCM 信封加密,KEK 从环境变量加载,启动校验失败即退出
+      files:
+        - internal/oidc/crypto/kek.go
+        - internal/oidc/crypto/kek_test.go
+      depends_on: []
+
+    - id: providers-repo
+      name: Providers 数据层
+      description: oidc_providers 表 + Repo CRUD (Upsert/Get/List/SetEnabled/Count)
+      files:
+        - internal/db/postgres.go
+        - internal/oidc/providers/provider.go
+        - internal/oidc/providers/provider_test.go
+      depends_on: []
+
+    - id: providers-seed
+      name: Bootstrap Seed
+      description: 启动时若表为空,按 YAML→ONEAUTH_SEED_*→legacy WeChat env 顺序加密入库
+      files:
+        - internal/oidc/providers/seed.go
+        - internal/oidc/providers/seed_test.go
+      depends_on: [crypto-kek, providers-repo]
+
+    - id: config-renderer
+      name: Kratos 配置渲染器
+      description: ConfigRenderer 接口 + KratosRenderer 实现,模板占位符替换 + 原子写
+      files:
+        - internal/oidc/renderer/renderer.go
+        - internal/oidc/renderer/renderer_test.go
+      depends_on: [crypto-kek, providers-repo]
+
+    - id: audit-actions
+      name: 审计动作常量
+      description: 新增 provider.update / .toggle / .secret_set 三个常量
+      files:
+        - internal/audit/models.go
+      depends_on: []
+
+    - id: server-wiring
+      name: APIServer 装配
+      description: Config 加 KEK + 模板路径;APIServer 字段挂 repo + KEK + renderer;启动调用 SeedIfEmpty
+      files:
+        - internal/config/config.go
+        - internal/server/api.go
+      depends_on: [crypto-kek, providers-repo, providers-seed, config-renderer]
+
+    - id: admin-api
+      name: Admin API Handlers
+      description: GET /admin/api/providers (固定 3 slot) + PUT /:id + PATCH /:id/toggle
+      files:
+        - internal/server/admin.go
+      depends_on: [server-wiring, audit-actions]
+
+    - id: kratos-templates
+      name: Kratos 模板文件
+      description: 3 套环境模板,保留 providers: 行,占位符替换 list items
+      files:
+        - kratos/kratos.local.yml.tmpl
+        - deploy/test/config/kratos/kratos.yml.tmpl
+        - deploy/prod/config/kratos/kratos.yml.tmpl
+      depends_on: [config-renderer]
+
+    - id: web-service
+      name: 前端 Service 模块
+      description: listProviders / updateProvider / toggleProvider + OIDCProvider 类型
+      files:
+        - web/src/services/admin.ts
+      depends_on: [admin-api]
+
+    - id: web-page
+      name: Providers 管理页
+      description: 永远渲染 3 张卡片(Google/GitHub/WeChat),配置/未配置/损坏三态;Edit Modal
+      files:
+        - web/src/pages/Admin/Providers/index.tsx
+        - web/src/pages/Admin/Providers/EditModal.tsx
+      depends_on: [web-service]
+
+    - id: web-routing
+      name: 路由 + 侧边栏
+      description: /admin/providers 路由注册 + admin 侧边栏新增"第三方登录"入口
+      files:
+        - web/src/router.tsx
+        - web/src/pages/Admin/index.tsx
+      depends_on: [web-page]
+
+    - id: docs-env
+      name: 文档 + .env 示例
+      description: 运维升级指南 + .env.local 增加 KEK / 模板路径 / 可选 SEED 变量
+      files:
+        - .env.local
+        - docs/DYNAMIC_OIDC_PROVIDERS.md
+      depends_on: [admin-api, web-routing]
+
+  user_stories: []
+
+  nfrs:
+    - id: nfr-confidentiality
+      category: security
+      requirement: client_secret 在 DB 中以 AES-256-GCM 密文存储,不出现在日志/审计/响应里
+    - id: nfr-integrity
+      category: security
+      requirement: 解密时 GCM 认证标签必须验证;篡改密文必须解密失败
+    - id: nfr-auditability
+      category: compliance
+      requirement: 所有 provider 变更走 audit_logs,actor + 时间 + 类型可查;secret 值绝不入 audit
+    - id: nfr-availability
+      category: reliability
+      requirement: 单行解密失败必须不阻塞服务;该 provider 跳过渲染,其它 provider 正常工作
+    - id: nfr-consistency
+      category: reliability
+      requirement: API 写失败必须 DB 事务回滚 + 不写 YAML;不可出现 DB ↔ YAML 半状态
+
+  constraints:
+    - id: c-watcherx
+      description: Kratos 配置 reload 只能依赖 watcherx 文件监听,不加 SIGHUP / admin reload API
+    - id: c-windows-rename
+      description: Windows 本地开发 os.Rename 在目标存在时会失败;先删后改,接受短暂不存在窗口(仅本地)
+    - id: c-shared-pg
+      description: 复用现有 Postgres 实例和 audit_logs 链路;migration 沿用 schema_migrations 版本机制
+    - id: c-no-gorm
+      description: 项目用 database/sql + lib/pq,禁止引入 GORM
+    - id: c-no-fe-tests
+      description: 前端无测试框架(无 vitest/jest),靠手动浏览器冒烟
+    - id: c-no-kek-rotation
+      description: 本期不实现 KEK 轮换工具,运维须管理 KEK 备份和分离存储
+
+  non_goals:
+    - 新增 OIDC provider 类型(Apple / LINE / Microsoft / generic)
+    - 通过 UI 编辑 mapper jsonnet / scopes / issuer_url
+    - Hydra YAML 配置管理(token TTL / CORS / allowed_top_level_claims)
+    - WeChat Mini-Program 凭证管理
+    - SMS / 阿里云凭证管理
+    - 多租户 / per-realm provider 配置
+    - Provider 配置版本历史(超出 audit log)
+    - KEK 轮换 UI
+
+  external_deps:
+    - name: postgres
+      role: state store (oidc_providers 表 + 共享 audit_logs)
+    - name: kratos
+      role: 渲染目标 (yaml 消费方,watcherx reload)
+    - name: hydra
+      role: 仅 wechat 路径作为 OIDC broker
+
+  extraction:
+    regex_fields: [modules, nfrs, constraints, external_deps, non_goals]
+    llm_fields: []

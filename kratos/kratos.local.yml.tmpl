@@ -1,0 +1,185 @@
+﻿version: v25.4.0
+
+dsn: postgres://postgres:postgres@localhost:5432/kratos?sslmode=disable
+
+serve:
+  public:
+    base_url: http://localhost:8081/
+    cors:
+      enabled: true
+      allowed_origins:
+        - http://localhost:5173
+        - http://localhost:3000
+        - http://localhost:8081
+      allowed_methods:
+        - POST
+        - GET
+        - PUT
+        - PATCH
+        - DELETE
+      allowed_headers:
+        - Authorization
+        - Content-Type
+        - Cookie
+        - X-Session-Token
+      exposed_headers:
+        - Content-Type
+        - Set-Cookie
+      allow_credentials: true
+  admin:
+    base_url: http://localhost:4434/
+
+cookies:
+  domain: localhost
+  path: /
+  same_site: Lax
+
+selfservice:
+  default_browser_return_url: http://localhost:8081/
+  allowed_return_urls:
+    - http://localhost:5173
+    - http://localhost:3000
+    - http://localhost:8081
+
+  methods:
+    # 密码登录
+    password:
+      enabled: true
+      config:
+        min_password_length: 8
+        identifier_similarity_check_enabled: true
+
+    # 无密码登录（邮箱/短信验证码）
+    code:
+      enabled: true
+      passwordless_enabled: true
+      mfa_enabled: false
+      config:
+        lifespan: 10m  # Code validity period
+        max_submissions: 5  # Maximum code submission attempts
+
+    # Link recovery method (optional, keeping disabled as we use code)
+    link:
+      enabled: false
+
+    # TOTP 双因素认证
+    totp:
+      enabled: true
+      config:
+        issuer: OneAuth
+
+    # OIDC 登录（包含 WeChat via Hydra）
+    oidc:
+      enabled: true
+      config:
+        providers:
+          # ONEAUTH:OIDC_PROVIDERS
+
+  flows:
+    error:
+      ui_url: http://localhost:8081/error
+
+    settings:
+      ui_url: http://localhost:8081/settings
+      privileged_session_max_age: 15m
+      required_aal: highest_available
+
+    recovery:
+      enabled: true
+      ui_url: http://localhost:8081/recovery
+      use: code
+      notify_unknown_recipients: false  # Disable to avoid template error with dummy email
+      lifespan: 1h  # Recovery flow validity
+      after:
+        default_browser_return_url: http://localhost:8081/settings
+
+    verification:
+      enabled: true
+      ui_url: http://localhost:8081/verification
+      use: code
+      after:
+        default_browser_return_url: http://localhost:8081/
+
+    logout:
+      after:
+        default_browser_return_url: http://localhost:8081/login
+
+    login:
+      ui_url: http://localhost:8081/login
+      lifespan: 10m
+      after:
+        default_browser_return_url: http://localhost:8081/
+        password:
+          hooks:
+            - hook: revoke_active_sessions
+        code:
+          hooks:
+            - hook: revoke_active_sessions
+        oidc:
+          hooks:
+            - hook: revoke_active_sessions
+
+    registration:
+      ui_url: http://localhost:8081/register
+      lifespan: 10m
+      after:
+        password:
+          hooks:
+            - hook: show_verification_ui
+        code:
+          hooks:
+            - hook: session
+        oidc:
+          hooks:
+            - hook: session
+            # 注意: 移除 show_verification_ui，因为 OIDC 提供商(如 Google)已验证邮箱
+            # 如果 email_verified: true，则 verified_addresses 会自动标记，无需再次验证
+
+
+log:
+  level: debug
+  format: text
+  leak_sensitive_values: true
+
+secrets:
+  cookie:
+    - PLEASE-CHANGE-ME-I-AM-VERY-INSECURE
+  cipher:
+    - 32-LONG-SECRET-NOT-SECURE-AT-ALL
+
+ciphers:
+  algorithm: xchacha20-poly1305
+
+hashers:
+  algorithm: bcrypt
+  bcrypt:
+    cost: 12
+
+identity:
+  default_schema_id: default
+  schemas:
+    - id: default
+      url: file://./kratos/identity.schema.json
+
+courier:
+  smtp:
+    # 飞书 SMTP 配置 (使用 STARTTLS)
+    # 注意：密码中的特殊字符需进行 URL 编码
+    connection_uri: smtp://developer@h2oslabs.com:P8sDngo88gb8TnfX@smtp.feishu.cn:587/
+    from_address: developer@h2oslabs.com
+    from_name: H2OS Labs
+
+  channels:
+    - id: sms
+      type: http
+      request_config:
+        url: http://localhost:8080/api/kratos/courier
+        method: POST
+        headers:
+          Content-Type: application/json
+          Authorization: internal-kratos-courier-key
+        body: file://./kratos/sms-body.jsonnet
+  template_override_path: ./kratos/courier-templates
+
+
+

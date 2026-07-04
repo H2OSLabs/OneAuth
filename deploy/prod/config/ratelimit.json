@@ -1,0 +1,59 @@
+{
+  "enabled": true,
+  "rules": [
+    {
+      "name": "login",
+      "pattern": "/self-service/login",
+      "method": "POST",
+      "key": "ip",
+      "limit": 20,
+      "window": "1m",
+      "description": "防暴力破解：每 IP 每分钟最多 20 次登录尝试"
+    },
+    {
+      "name": "registration",
+      "pattern": "/self-service/registration",
+      "method": "POST",
+      "key": "ip",
+      "limit": 5,
+      "window": "1m",
+      "description": "防批量注册：每 IP 每分钟最多 5 次注册"
+    },
+    {
+      "name": "sms_recovery",
+      "pattern": "/api/recovery/phone/",
+      "method": "POST",
+      "key": "ip",
+      "limit": 5,
+      "window": "1h",
+      "description": "防 SMS 轰炸：每 IP 每小时最多 5 次"
+    },
+    {
+      "name": "token_verify",
+      "pattern": "/oauth/token/verify",
+      "method": "*",
+      "key": "ip",
+      "limit": 200,
+      "window": "1m",
+      "description": "防验证接口过载：每 IP 每分钟最多 200 次"
+    },
+    {
+      "name": "admin_api",
+      "pattern": "/admin/api/",
+      "method": "*",
+      "key": "ip",
+      "limit": 120,
+      "window": "1m",
+      "description": "防 Admin API 滥用：每 IP 每分钟最多 120 次"
+    },
+    {
+      "name": "global",
+      "pattern": "/",
+      "method": "*",
+      "key": "ip",
+      "limit": 600,
+      "window": "1m",
+      "description": "全局兜底保护：每 IP 每分钟最多 600 次"
+    }
+  ]
+}

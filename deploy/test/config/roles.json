@@ -1,0 +1,46 @@
+{
+  "roles": {
+    "super_admin": {
+      "name": "超级管理员",
+      "description": "拥有全部权限，可管理其他管理员的角色",
+      "permissions": ["*"]
+    },
+    "user_admin": {
+      "name": "用户管理员",
+      "description": "管理用户的查看、编辑、启停和删除",
+      "permissions": [
+        "user:read",
+        "user:write",
+        "user:delete",
+        "user:block",
+        "session:read",
+        "session:revoke",
+        "stats:read"
+      ]
+    },
+    "client_admin": {
+      "name": "客户端管理员",
+      "description": "管理 OAuth2 客户端和 Scope 配置",
+      "permissions": [
+        "client:read",
+        "client:write",
+        "client:delete",
+        "scope:read",
+        "scope:write",
+        "scope:delete",
+        "stats:read"
+      ]
+    },
+    "auditor": {
+      "name": "审计员",
+      "description": "只读查看用户、客户端、Scope 和审计日志",
+      "permissions": [
+        "user:read",
+        "client:read",
+        "scope:read",
+        "audit:read",
+        "stats:read"
+      ]
+    }
+  }
+}

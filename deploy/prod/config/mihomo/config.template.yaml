@@ -1,0 +1,72 @@
+# mihomo (Meta) 代理配置模板
+# 用途：为 Kratos 容器提供 HTTP 代理，解决国内服务器访问 GitHub/Google 超时问题
+
+mixed-port: 7890
+allow-lan: true
+bind-address: "*"
+mode: rule
+log-level: warning
+
+# 订阅源（通过 CF Worker 中转拉取，解决国内云服务器无法直连订阅地址的问题）
+proxy-providers:
+  subscription:
+    type: http
+    url: "__PROXY_SUB_URL__"
+    path: sub.yaml
+    interval: __PROXY_SUB_INTERVAL__
+    health-check:
+      enable: true
+      url: https://www.gstatic.com/generate_204
+      interval: 300
+
+# 代理组
+proxy-groups:
+  # 优先香港，按延迟排序自动选最快的
+  - name: HK
+    type: url-test
+    use:
+      - subscription
+    filter: "(?i)香港|HK|Hong Kong"
+    url: https://www.gstatic.com/generate_204
+    interval: 300
+    tolerance: 50
+
+  # 备选：新加坡
+  - name: SG
+    type: url-test
+    use:
+      - subscription
+    filter: "(?i)新加坡|SG|Singapore"
+    url: https://www.gstatic.com/generate_204
+    interval: 300
+    tolerance: 50
+
+  # 备选：日本
+  - name: JP
+    type: url-test
+    use:
+      - subscription
+    filter: "(?i)日本|JP|Japan"
+    url: https://www.gstatic.com/generate_204
+    interval: 300
+    tolerance: 50
+
+  # 主代理组：香港优先，挂了依次 fallback 到新加坡、日本
+  - name: Proxy
+    type: fallback
+    proxies:
+      - HK
+      - SG
+      - JP
+    url: https://www.gstatic.com/generate_204
+    interval: 300
+
+# 路由规则：仅 GitHub / Google 走代理，其余直连
+rules:
+  - DOMAIN-SUFFIX,github.com,Proxy
+  - DOMAIN-SUFFIX,githubusercontent.com,Proxy
+  - DOMAIN-SUFFIX,google.com,Proxy
+  - DOMAIN-SUFFIX,googleapis.com,Proxy
+  - DOMAIN-SUFFIX,googleapis.cn,Proxy
+  - DOMAIN-SUFFIX,accounts.google.com,Proxy
+  - MATCH,DIRECT

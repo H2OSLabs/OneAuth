@@ -1,0 +1,1232 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>OneAuth 主题预览</title>
+
+  <!-- Ant Design CSS (CDN) -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/antd/5.12.2/reset.min.css">
+
+  <!-- 基础主题变量 -->
+  <link rel="stylesheet" href="./base.css">
+
+  <!-- 当前主题 (可切换) -->
+  <link id="theme-css" rel="stylesheet" href="./default.css">
+
+  <style>
+    /* 预览页面专用样式 */
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      font-family: var(--theme-font-family, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif);
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    .preview-controls {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      background: #1a1a1a;
+      color: #fff;
+      padding: 10px 20px;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      z-index: 1000;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+      flex-wrap: wrap;
+    }
+
+    .preview-controls .title {
+      font-weight: 600;
+      font-size: 14px;
+      white-space: nowrap;
+    }
+
+    .preview-controls label {
+      font-size: 12px;
+      color: #999;
+    }
+
+    .preview-controls select {
+      padding: 6px 12px;
+      border-radius: 4px;
+      border: 1px solid #444;
+      background: #333;
+      color: #fff;
+      font-size: 13px;
+      cursor: pointer;
+    }
+
+    .preview-controls .page-tabs {
+      display: flex;
+      gap: 4px;
+    }
+
+    .preview-controls .page-tab {
+      padding: 6px 12px;
+      border-radius: 4px;
+      border: 1px solid #444;
+      background: #333;
+      color: #aaa;
+      font-size: 12px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .preview-controls .page-tab:hover {
+      background: #444;
+      color: #fff;
+    }
+
+    .preview-controls .page-tab.active {
+      background: #1677ff;
+      border-color: #1677ff;
+      color: #fff;
+    }
+
+    .preview-controls .spacer { flex: 1; }
+
+    .preview-controls .hint {
+      font-size: 11px;
+      color: #666;
+    }
+
+    .preview-controls .config-btn {
+      padding: 6px 12px;
+      border-radius: 4px;
+      border: 1px solid #666;
+      background: #444;
+      color: #fff;
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    .preview-controls .config-btn:hover {
+      background: #555;
+    }
+
+    .preview-container {
+      padding-top: 50px;
+      min-height: 100vh;
+    }
+
+    /* 配置面板 */
+    .config-panel {
+      position: fixed;
+      top: 50px;
+      right: 0;
+      width: 320px;
+      height: calc(100vh - 50px);
+      background: #252525;
+      color: #fff;
+      box-shadow: -2px 0 8px rgba(0,0,0,0.3);
+      z-index: 999;
+      display: none;
+      overflow-y: auto;
+    }
+
+    .config-panel.open {
+      display: block;
+    }
+
+    .config-panel h3 {
+      margin: 0;
+      padding: 16px;
+      font-size: 14px;
+      border-bottom: 1px solid #333;
+      background: #1a1a1a;
+      position: sticky;
+      top: 0;
+    }
+
+    .config-section {
+      padding: 16px;
+      border-bottom: 1px solid #333;
+    }
+
+    .config-section h4 {
+      margin: 0 0 12px 0;
+      font-size: 12px;
+      color: #999;
+      text-transform: uppercase;
+    }
+
+    .config-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+      font-size: 13px;
+    }
+
+    .config-item:last-child {
+      margin-bottom: 0;
+    }
+
+    .config-item label {
+      color: #ccc;
+    }
+
+    .config-item input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      cursor: pointer;
+    }
+
+    .config-item select {
+      padding: 4px 8px;
+      border-radius: 4px;
+      border: 1px solid #444;
+      background: #333;
+      color: #fff;
+      font-size: 12px;
+    }
+
+    .config-item input[type="text"] {
+      width: 120px;
+      padding: 4px 8px;
+      border-radius: 4px;
+      border: 1px solid #444;
+      background: #333;
+      color: #fff;
+      font-size: 12px;
+    }
+
+    .config-preset {
+      margin-bottom: 16px;
+    }
+
+    .config-preset select {
+      width: 100%;
+      padding: 8px 12px;
+    }
+
+    /* 页面切换 */
+    .page { display: none; }
+    .page.active { display: block; }
+
+    /* 模拟 Ant Design 组件样式 */
+    .ant-input,
+    .ant-input-password,
+    .ant-input-affix-wrapper {
+      width: 100%;
+      padding: 0 12px;
+      font-size: var(--theme-input-font-size, 14px);
+      height: var(--theme-input-height, 40px);
+      border: var(--theme-input-border-width, 1px) solid var(--theme-border, #d9d9d9);
+      border-radius: var(--theme-input-radius, 6px);
+      outline: none;
+      transition: all 0.2s;
+      background: var(--theme-input-bg, #fff);
+    }
+
+    .ant-input:focus,
+    .ant-input-affix-wrapper:focus,
+    .ant-input-affix-wrapper-focused {
+      border-color: var(--theme-input-focus-border, #1677ff);
+      box-shadow: var(--theme-input-focus-shadow, 0 0 0 2px rgba(22, 119, 255, 0.1));
+    }
+
+    .ant-input::placeholder {
+      color: var(--theme-text-placeholder, #bfbfbf);
+    }
+
+    .ant-input-affix-wrapper {
+      display: flex;
+      align-items: center;
+    }
+
+    .ant-input-affix-wrapper input {
+      flex: 1;
+      border: none;
+      outline: none;
+      background: transparent;
+      height: 100%;
+      padding: 0;
+    }
+
+    .ant-input-suffix {
+      margin-left: 8px;
+      color: #999;
+      cursor: pointer;
+    }
+
+    .ant-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      height: var(--theme-button-height, 40px);
+      padding: var(--theme-button-padding, 0 16px);
+      font-size: var(--theme-button-font-size, 14px);
+      font-weight: var(--theme-button-font-weight, 500);
+      border-radius: var(--theme-button-radius, 6px);
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .ant-btn-primary {
+      background: var(--theme-primary, #1677ff);
+      color: var(--theme-primary-text, #fff);
+      border-color: var(--theme-primary, #1677ff);
+      width: 100%;
+    }
+
+    .ant-btn-primary:hover {
+      background: var(--theme-primary-hover, #4096ff);
+      border-color: var(--theme-primary-hover, #4096ff);
+      transform: var(--theme-hover-transform, none);
+    }
+
+    .ant-btn-default {
+      background: transparent;
+      color: var(--theme-text-primary, #000);
+      border-color: var(--theme-border, #d9d9d9);
+    }
+
+    .ant-btn-default:hover {
+      color: var(--theme-primary, #1677ff);
+      border-color: var(--theme-primary, #1677ff);
+    }
+
+    .ant-btn[disabled] {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .ant-form-item {
+      margin-bottom: var(--theme-spacing-lg, 24px);
+    }
+
+    .ant-form-item-label {
+      margin-bottom: 8px;
+    }
+
+    .ant-form-item-label > label {
+      font-size: var(--theme-body-size, 14px);
+      color: var(--theme-text-primary, #000);
+    }
+
+    /* 错误状态 */
+    .ant-form-item-has-error .ant-input,
+    .ant-form-item-has-error .ant-input-affix-wrapper {
+      border-color: var(--theme-input-error-border, #ff4d4f) !important;
+    }
+
+    .ant-form-item-has-error .ant-input:focus,
+    .ant-form-item-has-error .ant-input-affix-wrapper:focus {
+      border-color: var(--theme-input-error-border, #ff4d4f) !important;
+      box-shadow: var(--theme-input-error-shadow, 0 0 0 2px rgba(255, 77, 79, 0.1)) !important;
+    }
+
+    .ant-form-item-explain-error {
+      color: var(--theme-error-text-color, #ff4d4f);
+      font-size: var(--theme-error-text-size, 12px);
+      margin-top: 4px;
+    }
+
+    /* Tabs */
+    .ant-tabs-nav {
+      display: flex;
+      margin-bottom: var(--theme-spacing-lg, 24px);
+      border-bottom: 1px solid var(--theme-border-light, #f0f0f0);
+    }
+
+    .ant-tabs-tab {
+      padding: 12px 0;
+      margin-right: 32px;
+      font-size: var(--theme-body-size, 14px);
+      color: var(--theme-text-secondary, #666);
+      cursor: pointer;
+      border-bottom: 2px solid transparent;
+      transition: all 0.2s;
+    }
+
+    .ant-tabs-tab:hover {
+      color: var(--theme-tabs-active-color, #1677ff);
+    }
+
+    .ant-tabs-tab.active {
+      color: var(--theme-tabs-active-color, #1677ff);
+      border-bottom-color: var(--theme-tabs-indicator-color, #1677ff);
+    }
+
+    /* Card */
+    .ant-card {
+      background: var(--theme-bg-primary, #fff);
+      border-radius: var(--theme-card-radius, 8px);
+      box-shadow: var(--theme-shadow-md, 0 4px 12px rgba(0, 0, 0, 0.12));
+    }
+
+    .ant-card-body {
+      padding: var(--theme-card-padding, 24px);
+    }
+
+    /* Divider */
+    .ant-divider {
+      display: flex;
+      align-items: center;
+      margin: 24px 0;
+      color: var(--theme-divider-text-color, #999);
+      font-size: var(--theme-small-size, 12px);
+    }
+
+    .ant-divider::before,
+    .ant-divider::after {
+      content: '';
+      flex: 1;
+      height: 1px;
+      background: var(--theme-divider-color, #f0f0f0);
+    }
+
+    .ant-divider-inner-text {
+      padding: 0 16px;
+    }
+
+    /* Alert */
+    .ant-alert {
+      padding: 12px 16px;
+      border-radius: 8px;
+      margin-bottom: 16px;
+      font-size: 14px;
+    }
+
+    .ant-alert-info {
+      background: #e6f4ff;
+      border: 1px solid #91caff;
+      color: #0958d9;
+    }
+
+    .ant-alert-success {
+      background: #f6ffed;
+      border: 1px solid #b7eb8f;
+      color: #389e0d;
+    }
+
+    /* Radio Group */
+    .ant-radio-group {
+      display: flex;
+      gap: 12px;
+    }
+
+    .ant-radio-button {
+      padding: 8px 20px;
+      border: 1px solid var(--theme-border, #d9d9d9);
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 0.2s;
+      font-size: 14px;
+    }
+
+    .ant-radio-button:hover {
+      border-color: var(--theme-primary, #1677ff);
+      color: var(--theme-primary, #1677ff);
+    }
+
+    .ant-radio-button.active {
+      background: var(--theme-primary, #1677ff);
+      border-color: var(--theme-primary, #1677ff);
+      color: #fff;
+    }
+
+    /* Social Login */
+    .social-login-container {
+      margin-top: 24px;
+    }
+
+    .social-login {
+      display: flex;
+      gap: 12px;
+    }
+
+    .social-login .ant-btn {
+      flex: 1;
+      background: var(--theme-social-btn-bg, rgba(0,0,0,0.04));
+      border: none;
+      border-radius: var(--theme-social-btn-radius, 6px);
+    }
+
+    .social-login .ant-btn:hover {
+      background: var(--theme-social-btn-hover-bg, rgba(0,0,0,0.08));
+    }
+
+    /* Links */
+    .links-container {
+      margin-top: var(--theme-spacing-lg, 24px);
+      text-align: center;
+    }
+
+    .links-container a {
+      color: var(--theme-link-color, #1677ff);
+      text-decoration: none;
+      font-size: var(--theme-small-size, 12px);
+    }
+
+    .links-container a:hover {
+      color: var(--theme-link-hover-color, #4096ff);
+    }
+
+    /* Close button */
+    .close-button {
+      position: absolute;
+      top: 70px;
+      right: 24px;
+      width: 32px;
+      height: 32px;
+      border: none;
+      background: transparent;
+      cursor: pointer;
+      font-size: 24px;
+      color: var(--theme-text-tertiary, #999);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      border-radius: 50%;
+      transition: all 0.2s;
+      z-index: 10;
+    }
+
+    .close-button:hover {
+      background: rgba(0,0,0,0.05);
+      color: var(--theme-text-primary, #000);
+    }
+
+    /* 验证码输入组 */
+    .code-input-group {
+      display: flex;
+      gap: 12px;
+    }
+
+    .code-input-group .ant-input {
+      flex: 1;
+    }
+
+    .code-input-group .ant-btn {
+      flex-shrink: 0;
+      min-width: 120px;
+      width: auto;
+    }
+
+    /* Title */
+    h1.auth-title {
+      font-size: var(--theme-title-size, 24px);
+      font-weight: var(--theme-title-weight, 600);
+      color: var(--theme-title-color, #000);
+      margin: 0 0 8px 0;
+      text-align: center;
+    }
+
+    p.auth-subtitle {
+      font-size: var(--theme-subtitle-size, 14px);
+      color: var(--theme-subtitle-color, #666);
+      margin: 0 0 var(--theme-title-margin-bottom, 24px) 0;
+      text-align: center;
+    }
+
+    /* 条件隐藏的元素 */
+    .conditional-element {
+      transition: opacity 0.2s, max-height 0.2s;
+    }
+
+    .conditional-element.hidden {
+      display: none !important;
+    }
+  </style>
+</head>
+<body>
+  <!-- 控制栏 -->
+  <div class="preview-controls">
+    <span class="title">OneAuth 主题预览</span>
+
+    <label>客户端:</label>
+    <select id="client-selector" onchange="switchClient(this.value)">
+      <option value="default">default (OneAuth)</option>
+      <option value="synnovator-web">synnovator-web</option>
+    </select>
+
+    <div class="page-tabs">
+      <button class="page-tab active" onclick="showPage('login')">登录</button>
+      <button class="page-tab" onclick="showPage('register')">注册</button>
+      <button class="page-tab" onclick="showPage('recovery')">找回密码</button>
+      <button class="page-tab" onclick="showPage('error-states')">错误状态</button>
+    </div>
+
+    <div class="spacer"></div>
+    <button class="config-btn" onclick="toggleConfigPanel()">⚙ UI 配置</button>
+    <span class="hint">修改 CSS 后刷新页面</span>
+  </div>
+
+  <!-- UI 配置面板 -->
+  <div id="config-panel" class="config-panel">
+    <h3>UI 配置 (ui-config.json)</h3>
+
+    <div class="config-section">
+      <h4>预设配置</h4>
+      <div class="config-preset">
+        <select id="preset-selector" onchange="loadPreset(this.value)">
+          <option value="default">default - 完整功能</option>
+          <option value="synnovator-web">synnovator-web - 精简版</option>
+          <option value="custom">自定义...</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="config-section">
+      <h4>外观设置 (ui)</h4>
+      <div class="config-item">
+        <label>标题</label>
+        <input type="text" id="cfg-title" value="OneAuth" onchange="applyConfig()">
+      </div>
+    </div>
+
+    <div class="config-section">
+      <h4>登录页功能 (features)</h4>
+      <div class="config-item">
+        <label>登录方式</label>
+        <select id="cfg-login-methods" multiple size="3" onchange="applyConfig()">
+          <option value="password" selected>password</option>
+          <option value="phone" selected>phone</option>
+          <option value="email" selected>email</option>
+        </select>
+      </div>
+      <div class="config-item">
+        <label>默认方式</label>
+        <select id="cfg-default-method" onchange="applyConfig()">
+          <option value="password">password</option>
+          <option value="phone">phone</option>
+          <option value="email">email</option>
+        </select>
+      </div>
+      <div class="config-item">
+        <label>社交登录</label>
+        <input type="checkbox" id="cfg-enable-social" checked onchange="applyConfig()">
+      </div>
+      <div class="config-item">
+        <label>注册链接</label>
+        <input type="checkbox" id="cfg-show-register" checked onchange="applyConfig()">
+      </div>
+      <div class="config-item">
+        <label>忘记密码链接</label>
+        <input type="checkbox" id="cfg-show-forgot" checked onchange="applyConfig()">
+      </div>
+    </div>
+
+    <div class="config-section">
+      <h4>注册页功能 (features)</h4>
+      <div class="config-item">
+        <label>验证方式</label>
+        <select id="cfg-verify-method" onchange="applyConfig()">
+          <option value="both">both (邮箱+手机)</option>
+          <option value="email">email (仅邮箱)</option>
+          <option value="phone">phone (仅手机)</option>
+        </select>
+      </div>
+      <div class="config-item">
+        <label>确认密码</label>
+        <input type="checkbox" id="cfg-confirm-password" checked onchange="applyConfig()">
+      </div>
+      <div class="config-item">
+        <label>需要用户名</label>
+        <input type="checkbox" id="cfg-require-username" checked onchange="applyConfig()">
+      </div>
+      <div class="config-item">
+        <label>需要姓名</label>
+        <input type="checkbox" id="cfg-require-name" checked onchange="applyConfig()">
+      </div>
+    </div>
+
+    <div class="config-section" style="background:#1a1a1a;font-size:11px;color:#888;">
+      <h4>当前配置 JSON</h4>
+      <pre id="config-json" style="margin:0;white-space:pre-wrap;word-break:break-all;"></pre>
+    </div>
+  </div>
+
+  <!-- 关闭按钮 -->
+  <button class="close-button">×</button>
+
+  <!-- 预览容器 -->
+  <div class="preview-container">
+
+    <!-- ==================== 登录页 ==================== -->
+    <div id="page-login" class="page active">
+      <div class="auth-layout">
+        <div class="auth-content">
+          <div class="ant-card auth-card">
+            <div class="ant-card-body">
+              <h1 class="auth-title" id="login-title">登录 OneAuth</h1>
+              <p class="auth-subtitle">统一身份认证平台</p>
+
+              <!-- Tabs -->
+              <div class="ant-tabs-nav" id="login-tabs">
+                <span class="ant-tabs-tab active" data-method="password" onclick="switchLoginTab(this, 0)">密码登录</span>
+                <span class="ant-tabs-tab" data-method="phone" onclick="switchLoginTab(this, 1)">手机验证码</span>
+                <span class="ant-tabs-tab" data-method="email" onclick="switchLoginTab(this, 2)">邮箱验证码</span>
+              </div>
+
+              <!-- 密码登录 -->
+              <div class="login-tab-content" id="login-tab-0">
+                <div class="ant-form-item">
+                  <input type="text" class="ant-input" placeholder="邮箱地址或手机号">
+                </div>
+                <div class="ant-form-item">
+                  <div class="ant-input-affix-wrapper">
+                    <input type="password" placeholder="请输入密码">
+                    <span class="ant-input-suffix">👁</span>
+                  </div>
+                </div>
+                <button class="ant-btn ant-btn-primary">登 录</button>
+              </div>
+
+              <!-- 手机验证码 -->
+              <div class="login-tab-content" id="login-tab-1" style="display:none;">
+                <div class="ant-form-item">
+                  <input type="text" class="ant-input" placeholder="手机号码">
+                </div>
+                <div class="ant-form-item">
+                  <div class="code-input-group">
+                    <input type="text" class="ant-input" placeholder="验证码">
+                    <button class="ant-btn ant-btn-default">发送验证码</button>
+                  </div>
+                </div>
+                <button class="ant-btn ant-btn-primary">登 录</button>
+              </div>
+
+              <!-- 邮箱验证码 -->
+              <div class="login-tab-content" id="login-tab-2" style="display:none;">
+                <div class="ant-form-item">
+                  <input type="email" class="ant-input" placeholder="邮箱地址">
+                </div>
+                <div class="ant-form-item">
+                  <div class="code-input-group">
+                    <input type="text" class="ant-input" placeholder="验证码">
+                    <button class="ant-btn ant-btn-default">发送验证码</button>
+                  </div>
+                </div>
+                <button class="ant-btn ant-btn-primary">登 录</button>
+              </div>
+
+              <!-- 分割线和社交登录 -->
+              <div class="social-login-container conditional-element" id="social-login-section">
+                <div class="ant-divider">
+                  <span class="ant-divider-inner-text">或</span>
+                </div>
+                <div class="social-login">
+                  <button class="ant-btn ant-btn-default">
+                    <svg width="18" height="18" viewBox="0 0 24 24" style="margin-right:6px;"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/></svg>
+                    Google
+                  </button>
+                  <button class="ant-btn ant-btn-default">
+                    <svg width="18" height="18" viewBox="0 0 24 24" style="margin-right:6px;"><path fill="#07C160" d="M8.691 2.188C3.891 2.188 0 5.476 0 9.53c0 2.212 1.17 4.203 3.002 5.55a.59.59 0 01.213.665l-.39 1.48c-.019.07-.048.141-.048.213 0 .163.13.295.29.295a.328.328 0 00.186-.057l1.875-1.099a.57.57 0 01.306-.089.58.58 0 01.165.024c1.041.287 2.186.441 3.392.441 4.8 0 8.691-3.288 8.691-7.342s-3.89-7.423-8.691-7.423z"/></svg>
+                    微信
+                  </button>
+                </div>
+              </div>
+
+              <!-- 链接 -->
+              <div class="links-container">
+                <a href="javascript:showPage('register')" id="register-link" class="conditional-element">还没有账号？立即注册</a>
+                <span style="color:#d9d9d9;margin:0 12px;" id="link-separator" class="conditional-element">|</span>
+                <a href="javascript:showPage('recovery')" id="forgot-link" class="conditional-element">忘记密码？</a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== 注册页 ==================== -->
+    <div id="page-register" class="page">
+      <div class="auth-layout">
+        <div class="auth-content">
+          <div class="ant-card auth-card">
+            <div class="ant-card-body">
+              <h1 class="auth-title" id="register-title">注册账号</h1>
+              <p class="auth-subtitle">创建您的 OneAuth 账号</p>
+
+              <!-- 用户名字段 -->
+              <div class="ant-form-item conditional-element" id="username-field">
+                <div class="ant-form-item-label"><label>用户名</label></div>
+                <input type="text" class="ant-input" placeholder="用户名（如 john.doe）">
+              </div>
+
+              <!-- 姓名字段 -->
+              <div class="ant-form-item conditional-element" id="name-field">
+                <div style="display:flex;gap:12px;">
+                  <div style="flex:1;">
+                    <div class="ant-form-item-label"><label>姓</label></div>
+                    <input type="text" class="ant-input" placeholder="姓氏">
+                  </div>
+                  <div style="flex:1;">
+                    <div class="ant-form-item-label"><label>名</label></div>
+                    <input type="text" class="ant-input" placeholder="名字">
+                  </div>
+                </div>
+              </div>
+
+              <div class="ant-form-item">
+                <div class="ant-form-item-label"><label>密码</label></div>
+                <div class="ant-input-affix-wrapper">
+                  <input type="password" placeholder="请输入密码（至少8位）">
+                  <span class="ant-input-suffix">👁</span>
+                </div>
+              </div>
+
+              <!-- 确认密码 -->
+              <div class="ant-form-item conditional-element" id="confirm-password-field">
+                <div class="ant-form-item-label"><label>确认密码</label></div>
+                <div class="ant-input-affix-wrapper">
+                  <input type="password" placeholder="请再次输入密码">
+                  <span class="ant-input-suffix">👁</span>
+                </div>
+              </div>
+
+              <!-- 验证方式选择 -->
+              <div class="ant-form-item conditional-element" id="verify-method-selector">
+                <div class="ant-form-item-label"><label>验证方式</label></div>
+                <div class="ant-radio-group">
+                  <span class="ant-radio-button active" id="verify-email-btn" onclick="selectVerifyMethod('email')">邮箱验证</span>
+                  <span class="ant-radio-button" id="verify-phone-btn" onclick="selectVerifyMethod('phone')">手机验证</span>
+                </div>
+              </div>
+
+              <!-- 邮箱验证输入 -->
+              <div id="email-verify-fields">
+                <div class="ant-form-item">
+                  <div class="ant-form-item-label"><label>邮箱地址</label></div>
+                  <input type="email" class="ant-input" placeholder="your@email.com">
+                </div>
+                <div class="ant-form-item">
+                  <div class="ant-form-item-label"><label>验证码</label></div>
+                  <div class="code-input-group">
+                    <input type="text" class="ant-input" placeholder="请输入验证码">
+                    <button class="ant-btn ant-btn-default">发送验证码</button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 手机验证输入 -->
+              <div id="phone-verify-fields" style="display:none;">
+                <div class="ant-form-item">
+                  <div class="ant-form-item-label"><label>手机号码</label></div>
+                  <input type="text" class="ant-input" placeholder="+86 手机号码">
+                </div>
+                <div class="ant-form-item">
+                  <div class="ant-form-item-label"><label>验证码</label></div>
+                  <div class="code-input-group">
+                    <input type="text" class="ant-input" placeholder="请输入验证码">
+                    <button class="ant-btn ant-btn-default">发送验证码</button>
+                  </div>
+                </div>
+              </div>
+
+              <button class="ant-btn ant-btn-primary">注 册</button>
+
+              <div class="links-container">
+                <a href="javascript:showPage('login')">已有账号？立即登录</a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== 找回密码页 ==================== -->
+    <div id="page-recovery" class="page">
+      <div class="auth-layout">
+        <div class="auth-content">
+          <div class="ant-card auth-card">
+            <div class="ant-card-body">
+              <h1 class="auth-title">找回密码</h1>
+              <p class="auth-subtitle">重置您的账号密码</p>
+
+              <!-- Tabs -->
+              <div class="ant-tabs-nav">
+                <span class="ant-tabs-tab active">邮箱找回</span>
+                <span class="ant-tabs-tab">手机号找回</span>
+              </div>
+
+              <div class="ant-alert ant-alert-info">
+                验证码将发送到您的注册邮箱。
+              </div>
+
+              <div class="ant-form-item">
+                <div class="ant-form-item-label"><label>邮箱地址</label></div>
+                <input type="email" class="ant-input" placeholder="your@email.com">
+              </div>
+
+              <button class="ant-btn ant-btn-primary">发送验证码</button>
+
+              <div class="links-container">
+                <a href="javascript:showPage('login')">想起密码了？返回登录</a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== 错误状态展示 ==================== -->
+    <div id="page-error-states" class="page">
+      <div class="auth-layout">
+        <div class="auth-content">
+          <div class="ant-card auth-card">
+            <div class="ant-card-body">
+              <h1 class="auth-title">错误状态预览</h1>
+              <p class="auth-subtitle">表单验证错误样式展示</p>
+
+              <!-- 正常状态 -->
+              <div class="ant-form-item">
+                <div class="ant-form-item-label"><label>正常状态</label></div>
+                <input type="text" class="ant-input" placeholder="这是正常状态的输入框">
+              </div>
+
+              <!-- 聚焦状态 -->
+              <div class="ant-form-item">
+                <div class="ant-form-item-label"><label>聚焦状态</label></div>
+                <input type="text" class="ant-input" placeholder="点击输入框查看聚焦效果">
+              </div>
+
+              <!-- 错误状态 1 -->
+              <div class="ant-form-item ant-form-item-has-error">
+                <div class="ant-form-item-label"><label>错误状态 - 账号错误</label></div>
+                <input type="text" class="ant-input" value="wrong@email.com">
+                <div class="ant-form-item-explain-error">账号或密码错误，请检查输入</div>
+              </div>
+
+              <!-- 错误状态 2 -->
+              <div class="ant-form-item ant-form-item-has-error">
+                <div class="ant-form-item-label"><label>错误状态 - 密码太短</label></div>
+                <div class="ant-input-affix-wrapper" style="border-color: var(--theme-input-error-border, #ff4d4f);">
+                  <input type="password" value="123">
+                  <span class="ant-input-suffix">👁</span>
+                </div>
+                <div class="ant-form-item-explain-error">密码至少需要8个字符</div>
+              </div>
+
+              <!-- 错误状态 3 -->
+              <div class="ant-form-item ant-form-item-has-error">
+                <div class="ant-form-item-label"><label>错误状态 - 验证码错误</label></div>
+                <div class="code-input-group">
+                  <input type="text" class="ant-input" value="123456" style="border-color: var(--theme-input-error-border, #ff4d4f);">
+                  <button class="ant-btn ant-btn-default" disabled>59s</button>
+                </div>
+                <div class="ant-form-item-explain-error">验证码错误或已过期</div>
+              </div>
+
+              <!-- 错误状态 4 -->
+              <div class="ant-form-item ant-form-item-has-error">
+                <div class="ant-form-item-label"><label>错误状态 - 账号已存在</label></div>
+                <input type="email" class="ant-input" value="exists@email.com">
+                <div class="ant-form-item-explain-error">该邮箱已被注册，请直接登录或使用其他邮箱</div>
+              </div>
+
+              <button class="ant-btn ant-btn-primary">提交测试</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    // ==================== 配置预设 ====================
+    const CONFIG_PRESETS = {
+      'default': {
+        theme: 'default',
+        ui: { title: 'OneAuth' },
+        features: {
+          login_methods: ['password', 'phone', 'email'],
+          enable_social: true,
+          default_method: 'password',
+          register_verify_method: 'both',
+          register_confirm_password: true,
+          register_require_username: true,
+          register_require_name: true,
+          show_register_link: true,
+          show_forgot_password_link: true
+        }
+      },
+      'synnovator-web': {
+        theme: 'synnovator',
+        ui: { title: 'Synnovator' },
+        features: {
+          login_methods: ['password', 'phone'],
+          enable_social: false,
+          default_method: 'phone',
+          register_verify_method: 'phone',
+          register_confirm_password: false,
+          register_require_username: false,
+          register_require_name: false,
+          show_register_link: true,
+          show_forgot_password_link: true
+        }
+      }
+    };
+
+    let currentConfig = { ...CONFIG_PRESETS['default'] };
+
+    // ==================== 切换客户端 ====================
+    function switchClient(clientId) {
+      const preset = CONFIG_PRESETS[clientId] || CONFIG_PRESETS['default'];
+      currentConfig = JSON.parse(JSON.stringify(preset));
+
+      // 同步主题
+      switchTheme(preset.theme);
+
+      // 同步 UI 配置面板
+      syncConfigPanel();
+
+      // 应用配置
+      applyConfig();
+
+      localStorage.setItem('oneauth-preview-client', clientId);
+    }
+
+    // ==================== 切换主题 ====================
+    function switchTheme(theme) {
+      const link = document.getElementById('theme-css');
+      link.href = './' + theme + '.css';
+
+      const closeBtn = document.querySelector('.close-button');
+      if (theme === 'synnovator') {
+        closeBtn.style.display = 'flex';
+        document.body.classList.add('popup-mode');
+      } else {
+        closeBtn.style.display = 'none';
+        document.body.classList.remove('popup-mode');
+      }
+
+      localStorage.setItem('oneauth-preview-theme', theme);
+    }
+
+    // ==================== 配置面板同步 ====================
+    function syncConfigPanel() {
+      const f = currentConfig.features;
+
+      document.getElementById('cfg-title').value = currentConfig.ui.title;
+
+      // 登录方式多选
+      const methodsSelect = document.getElementById('cfg-login-methods');
+      Array.from(methodsSelect.options).forEach(opt => {
+        opt.selected = f.login_methods.includes(opt.value);
+      });
+
+      document.getElementById('cfg-default-method').value = f.default_method;
+      document.getElementById('cfg-enable-social').checked = f.enable_social;
+      document.getElementById('cfg-show-register').checked = f.show_register_link;
+      document.getElementById('cfg-show-forgot').checked = f.show_forgot_password_link;
+
+      document.getElementById('cfg-verify-method').value = f.register_verify_method;
+      document.getElementById('cfg-confirm-password').checked = f.register_confirm_password;
+      document.getElementById('cfg-require-username').checked = f.register_require_username;
+      document.getElementById('cfg-require-name').checked = f.register_require_name;
+
+      document.getElementById('preset-selector').value = 'custom';
+    }
+
+    // ==================== 应用配置到 UI ====================
+    function applyConfig() {
+      // 从配置面板读取最新值
+      currentConfig.ui.title = document.getElementById('cfg-title').value;
+
+      const methodsSelect = document.getElementById('cfg-login-methods');
+      currentConfig.features.login_methods = Array.from(methodsSelect.selectedOptions).map(o => o.value);
+
+      currentConfig.features.default_method = document.getElementById('cfg-default-method').value;
+      currentConfig.features.enable_social = document.getElementById('cfg-enable-social').checked;
+      currentConfig.features.show_register_link = document.getElementById('cfg-show-register').checked;
+      currentConfig.features.show_forgot_password_link = document.getElementById('cfg-show-forgot').checked;
+
+      currentConfig.features.register_verify_method = document.getElementById('cfg-verify-method').value;
+      currentConfig.features.register_confirm_password = document.getElementById('cfg-confirm-password').checked;
+      currentConfig.features.register_require_username = document.getElementById('cfg-require-username').checked;
+      currentConfig.features.register_require_name = document.getElementById('cfg-require-name').checked;
+
+      const f = currentConfig.features;
+
+      // ========== 登录页 ==========
+      // 标题
+      document.getElementById('login-title').textContent = '登录 ' + currentConfig.ui.title;
+      document.getElementById('register-title').textContent = '注册 ' + currentConfig.ui.title + ' 账号';
+
+      // 登录方式 Tabs
+      const tabs = document.querySelectorAll('#login-tabs .ant-tabs-tab');
+      const methodMap = { 'password': 0, 'phone': 1, 'email': 2 };
+
+      tabs.forEach((tab, idx) => {
+        const method = tab.getAttribute('data-method');
+        if (f.login_methods.includes(method)) {
+          tab.classList.remove('hidden');
+          tab.style.display = '';
+        } else {
+          tab.classList.add('hidden');
+          tab.style.display = 'none';
+        }
+      });
+
+      // 默认选中的 Tab
+      const defaultIndex = methodMap[f.default_method] || 0;
+      tabs.forEach((t, i) => t.classList.remove('active'));
+      document.querySelectorAll('.login-tab-content').forEach(c => c.style.display = 'none');
+
+      // 找到第一个可见的 Tab
+      let firstVisibleTab = null;
+      tabs.forEach((tab, idx) => {
+        if (!tab.classList.contains('hidden') && !firstVisibleTab) {
+          firstVisibleTab = { tab, idx };
+        }
+        if (tab.getAttribute('data-method') === f.default_method && !tab.classList.contains('hidden')) {
+          firstVisibleTab = { tab, idx };
+        }
+      });
+
+      if (firstVisibleTab) {
+        firstVisibleTab.tab.classList.add('active');
+        document.getElementById('login-tab-' + firstVisibleTab.idx).style.display = 'block';
+      }
+
+      // 社交登录
+      toggleElement('social-login-section', f.enable_social);
+
+      // 链接
+      toggleElement('register-link', f.show_register_link);
+      toggleElement('forgot-link', f.show_forgot_password_link);
+      toggleElement('link-separator', f.show_register_link && f.show_forgot_password_link);
+
+      // ========== 注册页 ==========
+      // 用户名
+      toggleElement('username-field', f.register_require_username);
+
+      // 姓名
+      toggleElement('name-field', f.register_require_name);
+
+      // 确认密码
+      toggleElement('confirm-password-field', f.register_confirm_password);
+
+      // 验证方式
+      if (f.register_verify_method === 'both') {
+        toggleElement('verify-method-selector', true);
+        selectVerifyMethod('email');
+      } else {
+        toggleElement('verify-method-selector', false);
+        selectVerifyMethod(f.register_verify_method);
+      }
+
+      // 更新 JSON 显示
+      document.getElementById('config-json').textContent = JSON.stringify(currentConfig, null, 2);
+    }
+
+    // ==================== 辅助函数 ====================
+    function toggleElement(id, show) {
+      const el = document.getElementById(id);
+      if (el) {
+        if (show) {
+          el.classList.remove('hidden');
+        } else {
+          el.classList.add('hidden');
+        }
+      }
+    }
+
+    function selectVerifyMethod(method) {
+      const emailBtn = document.getElementById('verify-email-btn');
+      const phoneBtn = document.getElementById('verify-phone-btn');
+      const emailFields = document.getElementById('email-verify-fields');
+      const phoneFields = document.getElementById('phone-verify-fields');
+
+      if (method === 'email') {
+        emailBtn?.classList.add('active');
+        phoneBtn?.classList.remove('active');
+        emailFields.style.display = 'block';
+        phoneFields.style.display = 'none';
+      } else {
+        emailBtn?.classList.remove('active');
+        phoneBtn?.classList.add('active');
+        emailFields.style.display = 'none';
+        phoneFields.style.display = 'block';
+      }
+    }
+
+    // ==================== 切换页面 ====================
+    function showPage(pageId) {
+      document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+      document.querySelectorAll('.page-tab').forEach(t => t.classList.remove('active'));
+
+      const targetPage = document.getElementById('page-' + pageId);
+      if (targetPage) {
+        targetPage.classList.add('active');
+      }
+
+      // 使用更可靠的方式匹配按钮
+      document.querySelectorAll('.page-tab').forEach(tab => {
+        if (tab.getAttribute('onclick') && tab.getAttribute('onclick').includes(pageId)) {
+          tab.classList.add('active');
+        }
+      });
+
+      localStorage.setItem('oneauth-preview-page', pageId);
+    }
+
+    // ==================== 切换登录 Tab ====================
+    function switchLoginTab(el, index) {
+      document.querySelectorAll('#page-login .ant-tabs-tab').forEach(t => t.classList.remove('active'));
+      document.querySelectorAll('.login-tab-content').forEach(c => c.style.display = 'none');
+
+      el.classList.add('active');
+      document.getElementById('login-tab-' + index).style.display = 'block';
+    }
+
+    // ==================== 配置面板 ====================
+    function toggleConfigPanel() {
+      document.getElementById('config-panel').classList.toggle('open');
+    }
+
+    function loadPreset(presetId) {
+      if (presetId !== 'custom' && CONFIG_PRESETS[presetId]) {
+        currentConfig = JSON.parse(JSON.stringify(CONFIG_PRESETS[presetId]));
+        switchTheme(currentConfig.theme);
+        syncConfigPanel();
+        applyConfig();
+
+        // 同步客户端选择器
+        document.getElementById('client-selector').value = presetId;
+      }
+    }
+
+    // ==================== Radio 按钮点击 ====================
+    document.querySelectorAll('.ant-radio-button').forEach(btn => {
+      btn.addEventListener('click', function() {
+        this.parentElement.querySelectorAll('.ant-radio-button').forEach(b => b.classList.remove('active'));
+        this.classList.add('active');
+      });
+    });
+
+    // ==================== 初始化 ====================
+    const savedClient = localStorage.getItem('oneauth-preview-client');
+    if (savedClient && CONFIG_PRESETS[savedClient]) {
+      document.getElementById('client-selector').value = savedClient;
+      switchClient(savedClient);
+    } else {
+      applyConfig();
+    }
+
+    const savedPage = localStorage.getItem('oneauth-preview-page');
+    if (savedPage) {
+      showPage(savedPage);
+    }
+  </script>
+</body>
+</html>

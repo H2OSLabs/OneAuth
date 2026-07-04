@@ -1,0 +1,38 @@
+.settings-page {
+  min-height: 100vh;
+  background-color: var(--theme-layout-bg);
+  padding: 24px;
+}
+
+.settings-header {
+  max-width: 800px;
+  margin: 0 auto 24px;
+}
+
+.settings-title {
+  font-size: 24px;
+  font-weight: 600;
+  margin: 16px 0 0 0;
+}
+
+.settings-card {
+  max-width: 800px;
+  margin: 0 auto;
+}
+
+.settings-loading {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 100vh;
+}
+
+@media (max-width: 768px) {
+  .settings-page {
+    padding: 16px;
+  }
+
+  .settings-title {
+    font-size: 20px;
+  }
+}

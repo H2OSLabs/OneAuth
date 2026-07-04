@@ -1,0 +1,111 @@
+﻿# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Testing
+coverage/
+coverage.html
+
+# Production build
+dist/
+build/
+bin/
+pkg/
+!cmd/one-auth/embed/
+!cmd/one-auth/embed/dist/
+!cmd/one-auth/embed/dist/**
+
+# Environment variables
+.env
+.env.*
+!.env.example
+!.env.*.example
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+
+# Logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+logs/
+*.log
+
+# Editors
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.claude/*
+!.claude/skills/
+
+# TypeScript
+*.tsbuildinfo
+
+# Docker data
+docker-data/
+postgres-data/
+
+# Kratos temp files and database
+kratos/.kratos/
+kratos/kratos.db
+mailslurper.db
+
+# Temp files and backups
+*.bak
+*.backup.*
+nul
+registration-flow.json
+*.ts.backup
+temp_view.txt
+bash.exe.stackdump
+env.download
+*.stackdump
+*.exe
+*.tar.gz
+*.rej
+
+# Runtime data
+config/scopes.json
+
+# Sensitive data (user exports, client secrets)
+scripts/migration/keycloak-agentour-*.json
+scripts/hydra-synnovator-*.json
+deploy/cf-worker/.wrangler/cache/
+*token*.csv
+*tokens*.csv
+*with-keys*.csv
+*client-secret*.json
+*client-secrets*.json
+*.pem
+*.p8
+*.p12
+*.key
+*.crt
+*.agekey
+
+# Vite cache
+.vite/
+
+# Archived
+archived/
+
+.trae/
+
+one-auth
+one-auth.exe
+!cmd/one-auth/
+!cmd/one-auth/**
+
+tmp/
+.tmp/coverage.html
+coverage.out

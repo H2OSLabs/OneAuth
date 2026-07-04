@@ -1,0 +1,47 @@
+{
+  "name": "one-auth",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "统一登录系统 - 基于React和Ory Kratos",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "lint": "eslint .",
+    "preview": "vite preview",
+    "kratos:start": "docker-compose up -d",
+    "kratos:stop": "docker-compose down",
+    "kratos:logs": "docker-compose logs -f kratos"
+  },
+  "dependencies": {
+    "@ory/kratos-client": "^1.0.0",
+    "antd": "^5.22.6",
+    "axios": "^1.7.9",
+    "i18next": "^25.10.1",
+    "libphonenumber-js": "^1.12.40",
+    "react": "^19.1.1",
+    "react-dom": "^19.1.1",
+    "react-hook-form": "^7.54.2",
+    "react-i18next": "^16.5.8",
+    "react-router-dom": "^7.1.1",
+    "zustand": "^5.0.2"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.36.0",
+    "@types/js-yaml": "^4.0.9",
+    "@types/node": "^24.6.0",
+    "@types/react": "^19.1.16",
+    "@types/react-dom": "^19.1.9",
+    "@vitejs/plugin-react": "^5.0.4",
+    "autoprefixer": "^10.4.20",
+    "eslint": "^9.36.0",
+    "eslint-plugin-react-hooks": "^5.2.0",
+    "eslint-plugin-react-refresh": "^0.4.22",
+    "globals": "^16.4.0",
+    "postcss": "^8.4.49",
+    "tailwindcss": "^3.4.17",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.45.0",
+    "vite": "^7.1.7"
+  }
+}

@@ -1,0 +1,32 @@
+[
+  {
+    "name": "openid",
+    "description": "OpenID Connect 标准 scope，返回用户唯一标识（sub claim）",
+    "builtin": true
+  },
+  {
+    "name": "profile",
+    "description": "访问用户基本资料（name、username、display_name、avatar 等）",
+    "builtin": true
+  },
+  {
+    "name": "email",
+    "description": "访问用户邮箱地址及验证状态（email、email_verified）",
+    "builtin": true
+  },
+  {
+    "name": "phone",
+    "description": "访问用户手机号及验证状态（phone、phone_verified）",
+    "builtin": true
+  },
+  {
+    "name": "offline_access",
+    "description": "获取 refresh_token，允许应用在用户离线时刷新访问令牌",
+    "builtin": true
+  },
+  {
+    "name": "test",
+    "description": "test",
+    "builtin": false
+  }
+]
